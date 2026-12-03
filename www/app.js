@@ -1704,6 +1704,7 @@ async function loadRemoteState() {
     loadRemoteTracking(),
     loadRemoteVideos(),
     loadRemoteBookmarks(),
+    loadRemoteMomentLikes(),
     loadHeartRate(),
     loadJoinRequests(),
     loadNoShows(),
@@ -3658,6 +3659,14 @@ function bindNavigation() {
     const item = videoBookmarks.find((entry) => entry.id === button.dataset.momentShare);
     if (item) shareMoment(item, button);
   });
+  // Gostar de um momento: o mesmo botao na lista, na galeria, por cima do video e no leitor de casa.
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-moment-like]");
+    if (!button) return;
+    event.stopPropagation();
+    event.preventDefault();
+    toggleMomentLike(button.dataset.momentLike);
+  });
   on(document.querySelector("#notify-btn"), "click", (event) => {
     event.stopPropagation();
     toggleNotifyPanel();
@@ -4003,7 +4012,7 @@ function renderGalleryHighlights(items) {
                 <small>${escapeHtml(item.authorName || "Jogador")} · ${Math.round(item.endS - getClipStart(item))} s</small>
               </span>
             </button>
-            ${renderMomentShareButton(item)}
+            <span class="highlight-moment-actions">${renderMomentLikeButton(item.id)}${renderMomentShareButton(item)}</span>
             </div>`).join("")}
         </div>
       </section>`;
@@ -13894,6 +13903,114 @@ function canDeleteBookmark(bookmark) {
   return bookmark.createdBy === userId;
 }
 
+// ---- Gostos nos momentos: supabase/moment-likes-migration.sql ----
+// Um gosto (♥) por pessoa e por momento; tocar outra vez tira-o. Serve para escolher os melhores momentos
+// da epoca (view game_video_bookmark_ranking). Sem a tabela, os gostos ficam neste dispositivo.
+const MOMENT_LIKES_KEY = "footer-moment-likes-v1";
+// bookmarkId -> Set de ids de utilizador que gostaram.
+let momentLikes = new Map();
+let momentLikesRemote = false;
+
+function momentLikeUserId() {
+  return currentSession?.user?.id || "local";
+}
+
+function readLocalMomentLikes() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(MOMENT_LIKES_KEY) || "{}");
+    return new Map(Object.entries(parsed && typeof parsed === "object" ? parsed : {})
+      .filter(([, users]) => Array.isArray(users))
+      .map(([id, users]) => [id, new Set(users)]));
+  } catch {
+    return new Map();
+  }
+}
+
+function saveLocalMomentLikes() {
+  try {
+    window.localStorage.setItem(MOMENT_LIKES_KEY, JSON.stringify(Object.fromEntries([...momentLikes].map(([id, users]) => [id, [...users]]))));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function loadRemoteMomentLikes() {
+  momentLikes = readLocalMomentLikes();
+  momentLikesRemote = false;
+  if (!remoteEnabled || !supabaseClient || !currentSession?.user) return;
+  const { data, error } = await supabaseClient.from("game_video_bookmark_likes").select("bookmark_id,user_id").limit(20000);
+  if (error) {
+    console.warn("Moment likes load failed. Run supabase/moment-likes-migration.sql.", error);
+    return;
+  }
+  momentLikesRemote = true;
+  momentLikes = new Map();
+  (data || []).forEach((row) => {
+    if (!momentLikes.has(row.bookmark_id)) momentLikes.set(row.bookmark_id, new Set());
+    momentLikes.get(row.bookmark_id).add(row.user_id);
+  });
+}
+
+function getMomentLikeCount(id) {
+  return momentLikes.get(id)?.size || 0;
+}
+
+function isMomentLiked(id) {
+  return Boolean(momentLikes.get(id)?.has(momentLikeUserId()));
+}
+
+// Momentos ainda so neste dispositivo (sem tabela) nao vao para o servidor; os gostos tambem ficam aqui.
+function canLikeMoments() {
+  return canMarkMoments();
+}
+
+function renderMomentLikeButton(id, extraClass = "") {
+  if (!id) return "";
+  const liked = isMomentLiked(id);
+  const count = getMomentLikeCount(id);
+  const label = liked ? "Tirar o gosto" : "Gostar deste momento";
+  return `<button type="button" class="moment-like ${extraClass} ${liked ? "liked" : ""}" data-moment-like="${escapeHtml(id)}"
+    aria-pressed="${liked}" aria-label="${label} (${count} gosto${count === 1 ? "" : "s"})" title="${label}" ${canLikeMoments() ? "" : "disabled"}>
+    <span class="moment-like-heart" aria-hidden="true">${liked ? "♥" : "♡"}</span><span class="moment-like-count">${count || ""}</span></button>`;
+}
+
+// Atualiza todos os botoes desse momento que estao no ecra (lista, galeria, video, leitor de casa).
+function refreshMomentLikeButtons(id) {
+  document.querySelectorAll("[data-moment-like]").forEach((button) => {
+    if (button.dataset.momentLike !== id) return;
+    const extra = [...button.classList].filter((name) => !["moment-like", "liked"].includes(name)).join(" ");
+    button.outerHTML = renderMomentLikeButton(id, extra);
+  });
+}
+
+async function toggleMomentLike(id) {
+  if (!id || !canLikeMoments()) return;
+  const userId = momentLikeUserId();
+  const users = momentLikes.get(id) || new Set();
+  const wasLiked = users.has(userId);
+  // Muda ja no ecra; se o servidor recusar, volta atras.
+  if (wasLiked) users.delete(userId);
+  else users.add(userId);
+  momentLikes.set(id, users);
+  refreshMomentLikeButtons(id);
+  if (!momentLikesRemote || String(id).startsWith("local-")) {
+    saveLocalMomentLikes();
+    return;
+  }
+  const query = wasLiked
+    ? supabaseClient.from("game_video_bookmark_likes").delete().eq("bookmark_id", id).eq("user_id", userId)
+    : supabaseClient.from("game_video_bookmark_likes").insert({ bookmark_id: id, user_id: userId });
+  const { error } = await query;
+  // 23505: o gosto ja existia (por exemplo noutro separador); fica dado.
+  if (!error || error.code === "23505") return;
+  console.warn("Moment like failed.", error);
+  if (wasLiked) users.add(userId);
+  else users.delete(userId);
+  refreshMomentLikeButtons(id);
+  alert(`Nao foi possivel ${wasLiked ? "tirar" : "dar"} o gosto: ${error.message}`);
+}
+
 // Leitor novo (Galeria > Testes): jogos ja no Bunny Stream. E o mesmo video do YouTube (mesmo inicio e duracao),
 // por isso usa os mesmos momentos do grupo: marcar, editar e apagar valem para os dois leitores.
 const VIDEO_LAB_GAMES = [
@@ -14048,6 +14165,7 @@ const videoLabMoments = {
     id: item.id, t: item.momentS, start: getClipStart(item), end: item.endS, note: item.note,
     author: item.authorName || "Jogador", canEdit: canDeleteBookmark(item),
   })),
+  likeButton: (id, extraClass = "") => renderMomentLikeButton(id, extraClass),
   add: (gameId, timing) => addVideoBookmark({ gameId, youtubeId: getGameVideoParts(gameId)[0]?.youtubeId, ...timing }),
   update: (id, timing) => updateVideoBookmark(id, timing),
   remove: (id) => removeVideoBookmark(id),
@@ -14140,13 +14258,15 @@ function attachMomentTracker(stage, game, { getFrame, playClip }) {
         <span data-moment-reel-count></span>
         <button type="button" data-moment-reel-next aria-label="Momento seguinte">▶</button>
         <button type="button" class="moment-reel-exit" data-moment-reel-exit aria-label="Sair do All Highlights">✕</button>
-      </div>`;
+      </div>
+      <span class="moment-loop-like" data-moment-loop-like></span>`;
     stage.append(loopBar);
   }
   const loopButton = loopBar.querySelector("[data-moment-loop-next]");
   const reelBar = loopBar.querySelector("[data-moment-reel-bar]");
   const reelCount = loopBar.querySelector("[data-moment-reel-count]");
   const reelExit = loopBar.querySelector("[data-moment-reel-exit]");
+  const loopLike = loopBar.querySelector("[data-moment-loop-like]");
   loopBar.querySelector("[data-moment-reel-prev]").onclick = () => {
     const tracker = momentTrackers.get(stage);
     if (tracker?.reel) stepMomentReel(tracker, -1);
@@ -14176,7 +14296,7 @@ function attachMomentTracker(stage, game, { getFrame, playClip }) {
     stopMomentReel(stage);
     playClip(item);
   };
-  momentTrackers.set(stage, { game, getFrame, playClip, timeline, live, loopBar, loopButton, reelBar, reelCount, key: "", liveId: null, reel: null });
+  momentTrackers.set(stage, { game, getFrame, playClip, timeline, live, loopBar, loopButton, reelBar, reelCount, loopLike, loopLikeId: null, key: "", liveId: null, reel: null });
   if (!momentTrackerTimer) momentTrackerTimer = setInterval(tickMomentTrackers, 250);
 }
 
@@ -14203,6 +14323,13 @@ function tickMomentTrackers() {
       if (tracker.reelCount.textContent !== count) tracker.reelCount.textContent = count;
     }
     tickStageSpeed(stage, frame);
+    // Gostar do momento que esta a repetir (ou do atual no All Highlights), no canto do video.
+    const clipItem = !looping ? null : tracker.reel ? tracker.reel.items[tracker.reel.index]
+      : items.find((item) => Math.abs(getClipStart(item) - Number(frame?.dataset.loopStart)) < 0.5 && Math.abs(item.endS - Number(frame?.dataset.loopEnd)) < 0.5);
+    if ((clipItem?.id || null) !== tracker.loopLikeId) {
+      tracker.loopLikeId = clipItem?.id || null;
+      tracker.loopLike.innerHTML = clipItem ? renderMomentLikeButton(clipItem.id, "on-video") : "";
+    }
 
     const key = `${youtubeId}|${duration}|${items.map((item) => `${item.id}@${item.momentS}:${item.note}`).join(",")}`;
     if (key !== tracker.key) {
@@ -14223,7 +14350,7 @@ function tickMomentTrackers() {
       tracker.liveId = current?.id || null;
       stage.classList.toggle("moment-live-on", Boolean(current));
       tracker.live.classList.toggle("hidden", !current);
-      tracker.live.innerHTML = current ? `<span class="moment-live-dot" aria-hidden="true"></span><strong>${escapeHtml(current.note)}</strong><small>${escapeHtml(current.authorName || "Jogador")}</small>` : "";
+      tracker.live.innerHTML = current ? `<span class="moment-live-dot" aria-hidden="true"></span><strong>${escapeHtml(current.note)}</strong><small>${escapeHtml(current.authorName || "Jogador")}</small>${renderMomentLikeButton(current.id, "on-video")}` : "";
       tracker.timeline.querySelectorAll("[data-timeline-moment]").forEach((mark) => mark.classList.toggle("active", mark.dataset.timelineMoment === tracker.liveId));
     }
   });
@@ -14340,6 +14467,7 @@ function renderMomentsList(game) {
               <small>${escapeHtml(partLabel)}${escapeHtml(item.authorName || "Jogador")}</small>
             </span>
           </button>
+          ${renderMomentLikeButton(item.id)}
           ${renderMomentShareButton(item)}
           ${canDeleteBookmark(item) ? `<button type="button" class="moment-edit" data-moment-edit="${escapeHtml(item.id)}" aria-label="Editar momento" title="Editar">✎</button>` : ""}
           ${canDeleteBookmark(item) ? `<button type="button" class="moment-delete" data-moment-delete="${escapeHtml(item.id)}" aria-label="Apagar momento">&times;</button>` : ""}
