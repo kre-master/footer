@@ -474,6 +474,8 @@
       remove: (id) => moments.remove(id),
     } : localStore);
     const listMoments = () => store().list().sort((a, b) => a.t - b.t);
+    // Gostos so nos momentos do grupo (a app desenha o botao e trata do toque); nos do telemovel nao ha.
+    const likeButton = (id, extraClass) => (currentGame && moments?.likeButton && id ? moments.likeButton(id, extraClass) : "");
 
     function renderClipBar() {
       clipBar.hidden = !clip;
@@ -483,8 +485,10 @@
         ? `<button type="button" data-lab-clip-go="prev" aria-label="Momento anterior">◀</button>
            <span>${clip.index + 1}/${clip.reel.length}</span>
            <button type="button" data-lab-clip-go="next" aria-label="Momento seguinte">▶</button>
+           ${likeButton(clip.id, "on-video")}
            <button type="button" data-lab-clip-go="exit" aria-label="Sair do All Highlights">✕</button>`
         : `<span class="lab-clip-note">🔖 ${escapeAttr(clip.note)}</span>
+           ${likeButton(clip.id, "on-video")}
            <button type="button" data-lab-clip-go="exit">Continuar o jogo ▶</button>`;
     }
     // O video (HLS) pode ainda estar a carregar quando a app pede um momento: espera pelos metadados.
@@ -493,7 +497,7 @@
       else video.addEventListener("loadedmetadata", fn, { once: true });
     };
     const playClip = (item, reel = null, index = 0) => {
-      clip = { start: item.start, end: item.end, note: item.note, reel, index };
+      clip = { id: item.id, start: item.start, end: item.end, note: item.note, reel, index };
       renderClipBar();
       whenReady(() => {
         video.currentTime = item.start;
@@ -546,6 +550,7 @@
             <b>▶ ${formatClock(item.t)}</b> <span>${escapeAttr(item.note)}</span>
             ${item.author ? `<small>${escapeAttr(item.author)} · ${Math.round(item.end - item.start)} s</small>` : ""}
           </button>
+          ${likeButton(item.id, "lab-moment-like")}
           ${download ? `<button type="button" class="lab-moment-edit" data-lab-moment-download="${escapeAttr(item.id)}" aria-label="Descarregar momento em MP4" title="Descarregar">⬇</button>` : ""}
           ${item.canEdit ? `<button type="button" class="lab-moment-edit" data-lab-moment-edit="${escapeAttr(item.id)}" aria-label="Editar momento">✎</button>
           <button type="button" class="lab-moment-del" data-lab-moment-del="${escapeAttr(item.id)}" aria-label="Apagar momento">×</button>` : ""}
