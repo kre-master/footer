@@ -14529,12 +14529,17 @@ function renderMomentsBlock(game) {
 const STAGE_FS_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>`;
 const STAGE_EXIT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 
+const STAGE_FRAME_BACK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg>`;
+const STAGE_FRAME_NEXT_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 6l8 6-8 6z"/></svg>`;
+
 function renderStageControls() {
   return `
     <button type="button" class="stage-btn stage-fs" data-stage-fullscreen aria-label="Ecra cheio">${STAGE_FS_ICON}</button>
     <button type="button" class="stage-btn stage-zoom" data-stage-zoom aria-label="Zoom 2x">1×</button>
     <button type="button" class="stage-btn stage-speed stage-slow" data-stage-speed="0.5" aria-label="Camara lenta 0,5x" aria-pressed="false">½×</button>
     <button type="button" class="stage-btn stage-speed stage-fast" data-stage-speed="2" aria-label="Velocidade 2x" aria-pressed="false">2×</button>
+    <button type="button" class="stage-btn stage-frame stage-frame-back" data-stage-frame="-1" aria-label="Imagem anterior">${STAGE_FRAME_BACK_ICON}</button>
+    <button type="button" class="stage-btn stage-frame stage-frame-next" data-stage-frame="1" aria-label="Imagem seguinte">${STAGE_FRAME_NEXT_ICON}</button>
     <div class="stage-pan hidden" data-stage-pan aria-hidden="true"></div>
     ${canMarkMoments() ? `
       <button type="button" class="stage-btn stage-mark" data-stage-mark aria-label="Marcar momento">🔖</button>
@@ -14692,6 +14697,32 @@ function bindVideoStage(stage) {
     const rate = Number(button.dataset.stageSpeed);
     setStageSpeed(stage, Number(stage.dataset.rate) === rate ? 1 : rate);
   }));
+  stage.querySelectorAll("[data-stage-frame]").forEach((button) => on(button, "click", () => {
+    stepStageFrame(stage, Number(button.dataset.stageFrame));
+  }));
+}
+
+// Imagem a imagem em ecra cheio: pausa e anda 1/30 s para tras ou para a frente (ver se foi falta ou golo).
+// O YouTube demora a confirmar o tempo depois de um salto, por isso toques seguidos contam a partir do
+// ultimo destino pedido e nao do relogio (que ainda pode estar atrasado).
+const STAGE_FRAME_S = 1 / 30;
+
+function stepStageFrame(stage, direction) {
+  const frame = stage.querySelector("iframe");
+  const clock = frame?.contentWindow ? videoClocks.get(frame.contentWindow) : null;
+  const now = performance.now();
+  const pending = Number(stage.dataset.frameTarget);
+  const pendingFresh = Number.isFinite(pending) && now - (Number(stage.dataset.frameAt) || 0) < 1500;
+  const base = pendingFresh ? pending : getVideoCurrentTime(frame);
+  if (base == null) return;
+  const duration = getVideoDuration(frame) || Infinity;
+  const target = Math.min(duration, Math.max(0, base + direction * STAGE_FRAME_S));
+  stage.dataset.frameTarget = String(target);
+  stage.dataset.frameAt = String(now);
+  sendVideoCommand(frame, "pauseVideo");
+  sendVideoCommand(frame, "seekTo", [target, true]);
+  // Ate o YouTube responder, o relogio fica parado no destino (o tempo dos momentos nao corre sozinho).
+  if (clock) videoClocks.set(frame.contentWindow, { ...clock, time: target, playing: false, at: now });
 }
 
 function exitStageFullscreen(stage) {
