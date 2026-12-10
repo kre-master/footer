@@ -4633,6 +4633,29 @@ body.stage-open .profile-section {
   top: calc(50% + 90px);
 }
 
+/* Imagem a imagem: a meio da esquerda, um por cima do outro */
+.stage-frame {
+  display: none;
+}
+
+.video-stage.is-fullscreen .stage-frame {
+  display: grid;
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  opacity: .75;
+}
+
+.video-stage.is-fullscreen .stage-frame svg {
+  fill: currentColor;
+}
+
+.video-stage.is-fullscreen .stage-frame-back {
+  top: calc(50% - 46px);
+}
+
+.video-stage.is-fullscreen .stage-frame-next {
+  top: calc(50% + 6px);
+}
+
 .video-stage.is-fullscreen .stage-speed.active {
   border-color: var(--amber);
   color: #f6d38f;
