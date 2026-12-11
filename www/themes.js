@@ -7,9 +7,9 @@ const THEMES = {
   relvado: { label: "Relvado", hint: "Verde fresco com linhas de campo.", color: "#e0f0db", variant: "light" },
   arcade: { label: "Arcade", hint: "Roxo escuro com néon ciano e rosa.", color: "#17102a", variant: "dark" },
   materia: { label: "Materia", hint: "Janelas azuis de RPG clássico, mão-cursor e brilho mako.", color: "#04061a", variant: "dark" },
-  porto: { label: "Porto", hint: "Azul e branco às riscas, escamas de dragão e chama laranja.", color: "#0b4fb8", variant: "dark" },
-  benfica: { label: "Benfica", hint: "Vermelho vivo, roda dourada e raios de luz.", color: "#d10a1d", variant: "dark" },
-  sporting: { label: "Sporting", hint: "Listras horizontais verdes e brancas, com menta.", color: "#00804e", variant: "dark" },
+  porto: { label: "Porto", hint: "Azul-noite e listas verticais azuis e brancas.", color: "#0a1628", variant: "dark" },
+  benfica: { label: "Benfica", hint: "Marfim e encarnado, com o V branco da gola.", color: "#f8f3ea", variant: "light" },
+  sporting: { label: "Sporting", hint: "Verde claro e listas horizontais verdes e brancas.", color: "#eef4ed", variant: "light" },
 };
 
 function getActiveTheme() {
