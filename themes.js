@@ -6,6 +6,7 @@ const THEMES = {
   natal: { label: "Natal", hint: "Verde pinheiro, neve e luzes douradas.", color: "#122923", variant: "dark" },
   relvado: { label: "Relvado", hint: "Verde fresco com linhas de campo.", color: "#e0f0db", variant: "light" },
   arcade: { label: "Arcade", hint: "Roxo escuro com néon ciano e rosa.", color: "#17102a", variant: "dark" },
+  materia: { label: "Materia", hint: "Janelas azuis de RPG clássico, mão-cursor e brilho mako.", color: "#04061a", variant: "dark" },
 };
 
 function getActiveTheme() {

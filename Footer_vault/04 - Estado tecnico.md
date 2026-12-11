@@ -603,7 +603,7 @@ Quando forem adicionadas novas tabelas ou politicas, rever `supabase/schema.sql`
 
 - Seletor de aspeto (2026-11-12, cache-buster `20261112-theme1`): `applyTheme`, `syncThemeFromAccount`, `renderAppearancePanel` em `app.js`; script no `<head>` do `index.html` aplica o tema guardado antes do primeiro desenho; `#account-appearance` na vista Conta. Nao testado no navegador. Canvas PNG do jogo continua sempre escuro.
 - Aspeto no topo (2026-11-26, cache-buster `20261126-tema1`): `#theme-btn` + `#theme-panel` dentro de `.topbar-actions` no `index.html`; `renderThemePanel`/`toggleThemePanel` em `app.js` substituem `renderAppearancePanel`; `#account-appearance` removido. Testado no Chromium (desktop e 390px, os dois aspetos, fecha ao clicar fora).
-- O seletor tem cinco temas. `themes.js` aplica o aspeto guardado no arranque e `themes.css` acrescenta tres paletas. Relvado usa a base clara da Caderneta. Natal e Arcade usam a base escura do Holofote. O build inclui os dois ficheiros com cache-buster `20261126-temas3`.
+- O seletor tem seis temas. `themes.js` aplica o aspeto guardado no arranque e `themes.css` acrescenta quatro paletas. Relvado usa a base clara da Caderneta. Natal, Arcade e Materia usam a base escura do Holofote. Materia troca o cursor do rato por uma mao em SVG embutido (`--ff-hand`) e mostra-a junto ao separador ativo; a animacao para com `prefers-reduced-motion`. O build inclui os dois ficheiros com cache-buster `20261211-materia`.
 
 ## Gostos nos momentos (2026-12-03)
 
