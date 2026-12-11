@@ -477,198 +477,365 @@
     linear-gradient(155deg, #2f5fcf, #0c1c6c 70%, #050c3e);
 }
 
-/* Clubes (11/12/2026): cores e padrões das camisolas e da cidade, sem emblemas.
-   Porto: riscas azuis e brancas, escamas de dragão, dourado e o laranja da chama dos equipamentos alternativos.
-   Benfica: vermelho com branco, dourado da roda e raios de luz. Sporting: listras horizontais verde e branco, tinta e menta.
-   Painéis na cor do clube, botões principais em branco com texto na cor do clube, barra de baixo com o padrão. */
+/* Clubes (11/12/2026, v3): o equipamento principal 2026/27 dá identidade aos componentes que já existem.
+   Um só detalhe da camisola por componente: separador ativo, botão principal, cartão em destaque,
+   atalhos e cabeçalhos de secção. Os emblemas (desenhos simplificados) só identificam o tema:
+   no seletor e numa pequena marca junto do nome. Vitórias, empates, derrotas e estados de convocatória
+   mantêm a mesma codificação nos três temas.
+   Porto: azul-noite, listas verticais azuis e brancas. Benfica: marfim e encarnado, V branco da gola.
+   Sporting: verde claro, listas horizontais. */
+:root {
+  --crest-porto: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='13.2' r='9.6' fill='%231f4f9e' stroke='%23fff' stroke-width='1.3'/%3E%3Cpath d='M8 9.4h8v5.2c0 2.5-1.9 3.9-4 4.6-2.1-.7-4-2.1-4-4.6z' fill='%23fff'/%3E%3Cpath d='M12 9.4h4v4.2h-4zM8 13.6h4v5.6c-2.1-.7-4-2.1-4-4.6z' fill='%231f4f9e'/%3E%3Cpath d='M7.6 2.2 9.4 4 12 1.2 14.6 4l1.8-1.8-.7 3.6H8.3z' fill='%23f3c13a'/%3E%3C/svg%3E");
+  --crest-benfica: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M1.2 4.6c3.2-1 5.6.2 6.8 2.4L12 8.6 16 7c1.2-2.2 3.6-3.4 6.8-2.4-.9 3.3-3.3 5.6-6.6 5.6H7.8C4.5 10.2 2.1 7.9 1.2 4.6z' fill='%23d9a12a'/%3E%3Ccircle cx='12' cy='6.2' r='1.7' fill='%23d9a12a'/%3E%3Cpath d='M6.8 10.6h10.4v5c0 3.2-2.6 5.3-5.2 6.3-2.6-1-5.2-3.1-5.2-6.3z' fill='%23b51c34' stroke='%23fff' stroke-width='1.1'/%3E%3Ccircle cx='12' cy='15.4' r='2.6' fill='none' stroke='%23fff' stroke-width='1.1'/%3E%3C/svg%3E");
+  --crest-sporting: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 2.5h18v9.2c0 5.1-4.1 8.6-9 10.1-4.9-1.5-9-5-9-10.1z' fill='%230e5a3e' stroke='%23fff' stroke-width='1.3'/%3E%3Cpath d='M8.3 18.4 9.6 14l-2-1.6.9-3.2 2-1 1.2 1 1.9-.9.6 2 1.7 1.1-1 1 .6 2.2-1.7-.5-.6 4.3z' fill='%23fff'/%3E%3C/svg%3E");
+  --v-collar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 7'%3E%3Cpath d='M0 0h3.2L8 4.2 12.8 0H16L8 7z' fill='%23fff'/%3E%3C/svg%3E");
+}
+
 :root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) {
-  color-scheme: dark;
-  --ink: #fff;
   --glass-blur: none;
   --font-display: "Big Shoulders Display", "Bahnschrift Condensed", "Arial Narrow", sans-serif;
-  --theme-action: #fff;
-  --theme-on-action: var(--club-main);
-  --accent-glow: 0 3px 0 rgba(0, 0, 0, .28);
-  --shadow: 0 16px 40px rgba(0, 0, 0, .45);
-  --shadow-soft: 0 6px 18px rgba(0, 0, 0, .35);
-  --theme-radius: 16px;
-  --theme-card-radius: 12px;
-  --theme-panel-edge: rgba(255, 255, 255, .78);
+  --font-body: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --theme-action: var(--club);
+  --theme-on-action: #fff;
+  --accent-glow: none;
+  --theme-panel-edge: var(--line-strong);
 }
 
 :root[data-theme="porto"] {
-  --club-main: #0b4fb8;
-  --club-trim: #f3c13a;
-  --bg: #021337;
-  --bg-solid: #052a6b;
-  --surface: #0a3f94;
-  --surface-strong: #0d4aa8;
-  --surface-2: #062a66;
-  --surface-opaque: #08367f;
-  --muted: #c4d8ff;
-  --line: rgba(255, 255, 255, .2);
-  --line-strong: rgba(255, 255, 255, .45);
-  --accent: #f3c13a;
-  --accent-2: #9fd0ff;
-  --accent-soft: rgba(243, 193, 58, .16);
-  --green: #7ee3a8;
-  --green-deep: #0d3b2a;
-  --green-2: rgba(126, 227, 168, .15);
-  --orange: #ff9a4a;
-  --orange-2: rgba(255, 122, 26, .18);
-  --red: #ff9a9a;
-  --amber: #f3c13a;
-  --club-band: repeating-linear-gradient(90deg, #fff 0 12px, #0b4fb8 12px 24px);
-  --club-panel: linear-gradient(165deg, #0d58c8, #0a429f 55%, #062f78);
-  --club-card: rgba(2, 19, 55, .42);
-  --club-nav: repeating-linear-gradient(90deg, #0a47a8 0 22px, #0d57c6 22px 44px);
-  --club-bar: linear-gradient(90deg, #ff7a1a, #f3c13a);
-  --theme-background:
-    radial-gradient(60rem 22rem at 50% 108%, rgba(255, 110, 20, .3), transparent 70%),
-    radial-gradient(circle at 50% 0, transparent 13px, rgba(120, 175, 255, .16) 14px 15px, transparent 16px) 0 0 / 30px 16px,
-    radial-gradient(circle at 50% 0, transparent 13px, rgba(120, 175, 255, .16) 14px 15px, transparent 16px) 15px 8px / 30px 16px,
-    linear-gradient(180deg, transparent 10rem, var(--bg) 24rem),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, .1) 0 44px, transparent 44px 88px),
-    linear-gradient(180deg, #0b4fb8, var(--bg) 24rem);
+  color-scheme: dark;
+  --club: #2a62ac;
+  --club-crest: var(--crest-porto);
+  --club-stripes: repeating-linear-gradient(90deg, #e7f2ff 0 3px, #447fde 3px 6px);
+  --club-icon: #85baff;
+  --club-icon-bg: #1a3457;
+  --bg: #0a1628;
+  --bg-solid: #0e1c30;
+  --surface: #132339;
+  --surface-strong: #132339;
+  --surface-2: #0e1c30;
+  --surface-opaque: #102036;
+  --ink: #f2f7ff;
+  --muted: #a7b9d1;
+  --line: #2a405b;
+  --line-strong: #3a5678;
+  --accent: #85baff;
+  --accent-2: #a9ceff;
+  --accent-soft: rgba(133, 186, 255, .14);
+  --green: #7fd6a0;
+  --green-deep: #123b28;
+  --green-2: rgba(127, 214, 160, .15);
+  --orange: #ffb36b;
+  --orange-2: rgba(255, 179, 107, .15);
+  --red: #ff9aa8;
+  --amber: #f3c86b;
+  --shadow: 0 14px 34px rgba(0, 0, 0, .4);
+  --shadow-soft: 0 4px 14px rgba(0, 0, 0, .3);
+  --theme-radius: 16px;
+  --theme-card-radius: 12px;
+  --theme-background: var(--bg);
 }
 
 :root[data-theme="benfica"] {
-  --club-main: #d10a1d;
-  --club-trim: #f6c233;
-  --bg: #1d0004;
-  --bg-solid: #5e0010;
-  --surface: #a3081a;
-  --surface-strong: #b30a1d;
-  --surface-2: #5a0010;
-  --surface-opaque: #8e0717;
-  --muted: #ffd9d9;
-  --line: rgba(255, 255, 255, .2);
-  --line-strong: rgba(255, 255, 255, .45);
-  --accent: #f6c233;
-  --accent-2: #ffd75a;
-  --accent-soft: rgba(246, 194, 51, .16);
-  --green: #8ff0b8;
-  --green-deep: #0d3b25;
-  --green-2: rgba(143, 240, 184, .15);
-  --orange: #ffc08a;
-  --orange-2: rgba(255, 192, 138, .16);
-  --red: #ffe0e0;
-  --amber: #f6c233;
-  --theme-panel-edge: rgba(246, 194, 51, .8);
-  --club-band: linear-gradient(180deg, #fff 0 4px, #f6c233 4px 8px);
-  --club-panel: linear-gradient(165deg, #e0142a, #ad0819 55%, #75000f);
-  --club-card: rgba(42, 0, 6, .38);
-  --club-nav: linear-gradient(180deg, #e0142a, #a80718);
-  --club-bar: linear-gradient(90deg, #f6c233, #fff1b8);
-  --theme-background:
-    radial-gradient(circle at calc(100% - 3rem) 6rem, #f6c233 0 9px, transparent 10px),
-    radial-gradient(circle at calc(100% - 3rem) 6rem, transparent 0 74px, rgba(246, 194, 51, .45) 75px 79px, transparent 80px),
-    repeating-conic-gradient(from 0deg at calc(100% - 3rem) 6rem, rgba(246, 194, 51, .13) 0 1.5deg, transparent 1.5deg 15deg),
-    repeating-conic-gradient(from 180deg at 50% -8rem, rgba(255, 240, 230, .07) 0 3deg, transparent 3deg 11deg),
-    linear-gradient(180deg, #d10a1d, #6a0012 20rem, var(--bg) 40rem);
+  color-scheme: light;
+  --club: #b51c34;
+  --club-crest: var(--crest-benfica);
+  --club-icon: #b51c34;
+  --club-icon-bg: #f6e2e0;
+  --bg: #f8f3ea;
+  --bg-solid: #fffaf3;
+  --surface: #fffcf6;
+  --surface-strong: #fffcf6;
+  --surface-2: #f4ece2;
+  --surface-opaque: #fffcf6;
+  --ink: #261b1c;
+  --muted: #685357;
+  --line: #dfd0cb;
+  --line-strong: #c9b2ac;
+  --accent: #a3132c;
+  --accent-2: #b51c34;
+  --accent-soft: rgba(181, 28, 52, .09);
+  --green: #227142;
+  --green-deep: #185a33;
+  --green-2: rgba(34, 113, 66, .12);
+  --orange: #9c470d;
+  --orange-2: rgba(156, 71, 13, .11);
+  --red: #a82d45;
+  --amber: #855200;
+  --shadow: 0 10px 24px rgba(74, 34, 30, .1);
+  --shadow-soft: 0 3px 10px rgba(74, 34, 30, .08);
+  --cad-ink: #4a3437;
+  --cad-paper: #fffcf6;
+  --cad-yellow: #f6e2e0;
+  --cad-yellow-soft: #fbefe9;
+  --cad-blue: #8d1028;
+  --theme-radius: 10px;
+  --theme-card-radius: 7px;
+  --theme-background: var(--bg);
 }
 
 :root[data-theme="sporting"] {
-  --club-main: #00804e;
-  --club-trim: #7ff0bf;
-  --bg: #06140e;
-  --bg-solid: #004d2f;
-  --surface: #006b42;
-  --surface-strong: #007a4b;
-  --surface-2: #00402a;
-  --surface-opaque: #005f3b;
-  --muted: #d0f2e1;
-  --line: rgba(255, 255, 255, .2);
-  --line-strong: rgba(255, 255, 255, .45);
-  --accent: #7ff0bf;
-  --accent-2: #9ff5d0;
-  --accent-soft: rgba(127, 240, 191, .15);
-  --green: #b8ffd9;
-  --green-deep: #003322;
-  --green-2: rgba(184, 255, 217, .15);
-  --orange: #ffc08a;
-  --orange-2: rgba(255, 192, 138, .15);
-  --red: #ffadad;
-  --amber: #ffd66b;
-  --club-band: repeating-linear-gradient(180deg, #fff 0 3px, #00804e 3px 6px);
-  --club-panel: linear-gradient(170deg, #009a5e, #007349 55%, #00512f);
-  --club-card: rgba(6, 20, 14, .36);
-  --club-nav: repeating-linear-gradient(180deg, #00804e 0 11px, #006a40 11px 22px);
-  --club-bar: linear-gradient(90deg, #7ff0bf, #fff);
-  --theme-background:
-    radial-gradient(60rem 22rem at 50% 108%, rgba(127, 240, 191, .16), transparent 70%),
-    linear-gradient(180deg, transparent 12rem, var(--bg) 26rem),
-    repeating-linear-gradient(180deg, #00804e 0 46px, #f2fbf6 46px 50px, #00804e 50px 54px, #006a40 54px 100px),
-    var(--bg);
+  color-scheme: light;
+  --club: #0e5a3e;
+  --club-crest: var(--crest-sporting);
+  --club-icon: #0b603d;
+  --club-icon-bg: #dcebe1;
+  --bg: #eef4ed;
+  --bg-solid: #f8fcf7;
+  --surface: #fbfcf8;
+  --surface-strong: #fbfcf8;
+  --surface-2: #e6efe5;
+  --surface-opaque: #fbfcf8;
+  --ink: #132b22;
+  --muted: #4a6257;
+  --line: #ccdbcf;
+  --line-strong: #a9c2b0;
+  --accent: #0b603d;
+  --accent-2: #0e5a3e;
+  --accent-soft: rgba(14, 90, 62, .09);
+  --green: #227142;
+  --green-deep: #185a33;
+  --green-2: rgba(34, 113, 66, .12);
+  --orange: #9c470d;
+  --orange-2: rgba(156, 71, 13, .11);
+  --red: #a82d45;
+  --amber: #855200;
+  --shadow: 0 10px 24px rgba(19, 43, 34, .1);
+  --shadow-soft: 0 3px 10px rgba(19, 43, 34, .08);
+  --cad-ink: #2d4a3d;
+  --cad-paper: #fbfcf8;
+  --cad-yellow: #dcebe1;
+  --cad-yellow-soft: #edf5ee;
+  --cad-blue: #0b5035;
+  --theme-radius: 18px;
+  --theme-card-radius: 15px;
+  --theme-background: var(--bg);
 }
 
-/* Painéis na cor do clube com a faixa da camisola no topo. */
-:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) :is(.panel, .auth-card, .gd-hero, .theme-panel, .account-dropdown, .notify-panel) {
-  border-width: 2px;
-  background: var(--club-band) top / 100% 8px no-repeat, var(--club-panel);
+/* Superfícies claras do Benfica e do Sporting: sem os contornos a tinta da Caderneta. */
+:root:is([data-theme="benfica"], [data-theme="sporting"]) :is(.panel, .auth-card, .tabs, .event-card, .me-card, .me-open-card, .me-shortcut, .game-card, .public-game-card, .account-card) {
+  border-width: 1px;
 }
 
-:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) :is(.event-card, .me-card, .me-open-card, .me-shortcut, .me-path, .game-card, .public-game-card, .account-card, .gd-level) {
-  border-color: rgba(255, 255, 255, .24);
-  background: var(--club-card);
-  box-shadow: inset 4px 0 var(--club-trim);
+:root:is([data-theme="benfica"], [data-theme="sporting"]) :is(.primary-btn, .ghost-btn, .danger-btn) {
+  border-width: 1px;
+  box-shadow: none;
 }
 
+:root:is([data-theme="benfica"], [data-theme="sporting"]) .ghost-btn {
+  border-color: var(--line-strong);
+}
+
+/* Navegação: cor do clube no separador ativo, com um pequeno remate da camisola. */
 :root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .tabs {
-  border-width: 2px;
-  background: var(--club-nav);
+  background: var(--bg-solid);
 }
 
-:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .tab:not(.active) {
-  color: rgba(255, 255, 255, .86);
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .tab.active {
+  color: #fff;
+  background: var(--club);
+  box-shadow: none;
+}
+
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .tab.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 16px;
+  height: 3px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+:root[data-theme="porto"] .tab.active::after {
+  height: 4px;
+  background: repeating-linear-gradient(90deg, #fff 0 2px, transparent 2px 4px);
+}
+
+:root[data-theme="benfica"] .tab.active::after {
+  width: 18px;
+  height: 2px;
+  background: #fff;
+}
+
+:root[data-theme="sporting"] .tab.active::after {
+  width: 18px;
+  height: 4px;
+  background: linear-gradient(#fff 0 1px, transparent 1px 3px, #fff 3px);
+}
+
+/* Botão principal: cor do clube e texto branco. */
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .primary-btn {
+  color: #fff;
+  border-color: transparent;
+  background-color: var(--club);
+}
+
+:root[data-theme="porto"] .primary-btn {
+  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, .85) 0 1.5px, transparent 1.5px 3.5px);
+  background-position: right 0 top 0;
+  background-size: 7px 100%;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme="benfica"] .primary-btn {
+  background-image: var(--v-collar);
+  background-position: center top;
+  background-size: 16px 7px;
+  background-repeat: no-repeat;
+}
+
+:root[data-theme="sporting"] .primary-btn {
+  background-image: linear-gradient(rgba(255, 255, 255, .72), rgba(255, 255, 255, .72));
+  background-position: center bottom 5px;
+  background-size: calc(100% - 24px) 1.5px;
+  background-repeat: no-repeat;
 }
 
 :root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .primary-btn:not(:disabled):hover {
-  box-shadow: 0 0 0 2px var(--club-trim), var(--accent-glow);
+  filter: brightness(1.08);
 }
 
-:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .topbar-main {
-  padding-bottom: 10px;
-  background: var(--club-band) left bottom / 100% 6px no-repeat;
+/* Painéis e cartões lisos; o detalhe da camisola fica para o cartão em destaque. */
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) :is(.event-card, .me-card, .me-open-card, .me-shortcut, .me-path, .game-card, .public-game-card, .account-card, .gd-level) {
+  border-color: var(--line);
+  background: var(--surface-strong);
+  box-shadow: var(--shadow-soft);
 }
 
-:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) :is(.me-bar, .gd-progress) {
-  background: rgba(0, 0, 0, .3);
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) :is(.me-next, .event-card.selected) {
+  box-shadow: var(--shadow-soft);
+}
+
+:root[data-theme="porto"] :is(.me-next, .event-card.selected) {
+  border-color: var(--line-strong);
+  background: var(--club-stripes) left 18px top 0 / 36px 5px no-repeat, #132339;
+}
+
+:root[data-theme="benfica"] :is(.me-next, .event-card.selected) {
+  border: 1.5px solid var(--club);
+  background: #fffcf6;
+}
+
+:root[data-theme="benfica"] :is(.me-next, .event-card.selected) .eyebrow {
+  padding-left: 15px;
+  background: left center / 10px 5px no-repeat;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 7'%3E%3Cpath d='M0 0h3.2L8 4.2 12.8 0H16L8 7z' fill='%23b51c34'/%3E%3C/svg%3E");
+}
+
+:root[data-theme="sporting"] :is(.me-next, .event-card.selected) {
+  border-color: #b7d0bf;
+  background:
+    linear-gradient(var(--club), var(--club)) left 0 top 0 / 100% 3px no-repeat,
+    linear-gradient(var(--club), var(--club)) left 0 top 6px / 100% 1.5px no-repeat,
+    #f4f9f2;
+}
+
+/* Atalhos: ícone na cor do clube sobre uma base suave. */
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .me-shortcut svg {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  border-radius: calc(var(--theme-card-radius) * .7);
+  stroke: var(--club-icon);
+  background: var(--club-icon-bg);
+}
+
+/* Cabeçalhos de secção. */
+:root:is([data-theme="porto"], [data-theme="benfica"]) :is(.me-section-head h3, .panel-head h2)::before {
+  content: "";
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: -.06em;
+}
+
+:root[data-theme="porto"] :is(.me-section-head h3, .panel-head h2)::before {
+  width: 10px;
+  height: .78em;
+  background: var(--club-stripes);
+  border-radius: 1px;
+}
+
+:root[data-theme="benfica"] :is(.me-section-head h3, .panel-head h2)::before {
+  width: .8em;
+  height: .8em;
+  border-radius: 3px;
+  background: var(--v-collar) center 22% / 62% auto no-repeat, var(--club);
+}
+
+:root[data-theme="sporting"] :is(.me-section-head h3, .panel-head h2) {
+  padding-bottom: 6px;
+  background:
+    linear-gradient(var(--club), var(--club)) left bottom 3px / 2.2em 2px no-repeat,
+    linear-gradient(var(--club), var(--club)) left bottom 0 / 2.2em 1px no-repeat;
+}
+
+/* Marca do clube junto do nome da app. */
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .brand h1 {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .brand h1::after {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-left: .28em;
+  vertical-align: .02em;
+  background: var(--club-crest) center / contain no-repeat;
 }
 
 :root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) :is(.me-bar i, .gd-progress i) {
-  background: var(--club-bar);
+  background: var(--club);
   box-shadow: none;
 }
 
 :root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) ::selection {
-  color: var(--club-main);
-  background: #fff;
-}
-
-:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .brand h1 {
   color: #fff;
-  letter-spacing: .03em;
-  text-shadow: 2px 2px 0 var(--club-main), 4px 4px 0 var(--club-trim);
+  background: var(--club);
 }
 
-:root[data-theme="benfica"] .danger-btn {
-  border: 1px solid #fff;
-  background: #3a0008;
+:root:is([data-theme="porto"], [data-theme="benfica"], [data-theme="sporting"]) .theme-option.is-current {
+  border-color: var(--club);
+}
+
+/* Seletor de temas: amostra da camisola e pequeno emblema. */
+:is(.theme-swatch-porto, .theme-swatch-benfica, .theme-swatch-sporting) {
+  position: relative;
+  overflow: visible;
+}
+
+:is(.theme-swatch-porto, .theme-swatch-benfica, .theme-swatch-sporting)::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 17px;
+  height: 17px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35));
 }
 
 .theme-swatch-porto {
-  background: radial-gradient(circle at 78% 78%, #ff7a1a 0 3px, transparent 3.5px),
-    repeating-linear-gradient(90deg, #0b4fb8 0 5px, #fff 5px 10px);
+  background: repeating-linear-gradient(90deg, #1f4f9e 0 5px, #fff 5px 9px);
+}
+
+.theme-swatch-porto::after {
+  background: var(--crest-porto) center / contain no-repeat;
 }
 
 .theme-swatch-benfica {
-  background:
-    radial-gradient(circle at 70% 30%, #f6c233 0 2px, transparent 2.5px),
-    radial-gradient(circle at 70% 30%, transparent 0 6px, #f6c233 6.5px 7.5px, transparent 8px),
-    linear-gradient(135deg, #e0142a, #8e0717);
+  background: var(--v-collar) center top / 14px 6px no-repeat, #b51c34;
+}
+
+.theme-swatch-benfica::after {
+  background: var(--crest-benfica) center / contain no-repeat;
 }
 
 .theme-swatch-sporting {
-  background: repeating-linear-gradient(180deg, #00804e 0 4px, #fff 4px 6px, #00804e 6px 8px);
+  background: repeating-linear-gradient(180deg, #0e5a3e 0 5px, #fff 5px 8px);
+}
+
+.theme-swatch-sporting::after {
+  background: var(--crest-sporting) center / contain no-repeat;
 }
