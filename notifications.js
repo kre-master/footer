@@ -8,6 +8,16 @@
   // Cada push com mudancas para os jogadores acrescenta uma entrada no topo, em linguagem simples.
   const CHANGELOG = [
     {
+      version: "1.31.0",
+      date: "2026-12-12",
+      title: "Jogos até 11 contra 11",
+      items: [
+        "Ao lançar a convocatória, escolhe quantos jogadores vão a jogo, de 10 a 22.",
+        "Com número ímpar as equipas ficam desiguais, por exemplo 9 contra 8.",
+        "Com mais de 6 por equipa, as cartas ficam mais pequenas para caberem todas no campo.",
+      ],
+    },
+    {
       version: "1.30.0",
       date: "2026-12-12",
       title: "Um jogador, vários clubes",
