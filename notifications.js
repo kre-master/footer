@@ -8,6 +8,15 @@
   // Cada push com mudancas para os jogadores acrescenta uma entrada no topo, em linguagem simples.
   const CHANGELOG = [
     {
+      version: "1.29.0",
+      date: "2026-12-12",
+      title: "Três temas inspirados nas camisolas",
+      items: [
+        "Toca no sol ao lado da tua conta e escolhe Azul e branco, Encarnado ou Verde e branco.",
+        "Os padrões das camisolas aparecem nos botões, nos cartões dos jogos e na navegação.",
+      ],
+    },
+    {
       version: "1.27.0",
       date: "2026-11-06",
       title: "Dono da app: eliminar jogadores e contas",
