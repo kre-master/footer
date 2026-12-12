@@ -8,6 +8,16 @@
   // Cada push com mudancas para os jogadores acrescenta uma entrada no topo, em linguagem simples.
   const CHANGELOG = [
     {
+      version: "1.31.0",
+      date: "2026-12-12",
+      title: "Mais do que um jogo por semana",
+      items: [
+        "Em Clube, o admin escolhe como marcam os jogos: quando quiserem, em dias fixos ou automático.",
+        "Os dias fixos podem ser vários, cada um com a sua hora (por exemplo, terças e quintas).",
+        "No modo automático a convocatória abre sozinha alguns dias antes de cada jogo.",
+      ],
+    },
+    {
       version: "1.30.0",
       date: "2026-12-12",
       title: "Um jogador, vários clubes",

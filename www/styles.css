@@ -6288,6 +6288,21 @@ body.stage-open .profile-section {
   line-height: 1.5;
 }
 
+.club-plan {
+  margin: 0;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.game-plan .game-plan-modes { margin: 4px 0 2px; }
+.game-plan .hint { margin: 4px 0 8px; }
+.game-plan-days { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.game-plan-days .weekday-row { flex-wrap: nowrap; gap: 6px; }
+.game-plan-days .weekday-row .day-chip { min-width: 58px; padding: 8px 6px; }
+.game-plan-days input[type="time"] { min-width: 0; flex: 1; padding: 8px 6px; }
+.game-plan-days input[type="time"]:disabled { opacity: .4; }
+.game-plan-open { margin-top: 10px; }
+
 .club-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

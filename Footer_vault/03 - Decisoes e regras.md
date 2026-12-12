@@ -358,3 +358,10 @@ O browser integrado/Codex browser pode falhar com sandbox no Windows. Preferir t
 - Nome de jogo, email e palavra-passe criam a conta e o jogador pessoal. O nome de utilizador é automático e continua editável na conta. Não pedir características para começar.
 - A identidade pessoal acompanha a conta. A ficha com resultados, cartas e presenças pertence a cada clube. O dono pode desmarcar «Também vou jogar» para ficar apenas na gestão.
 - O convite do clube é reservado à partilha pelos administradores. O botão «Convidar amigos» aparece em Clube e nos primeiros passos. Colar nomes é opcional. Se houver fichas livres, o utilizador escolhe entre adicionar o jogador e pedir uma ficha antiga. Nunca atribuir o histórico apenas pelo nome. A confirmação pelo administrador mantém-se.
+
+## Jogos regulares por clube · 2026-12-12
+
+- Cada clube escolhe em Clube > Editar como marca os jogos: «Quando quiserem» (sem dias fixos), «Dias fixos» (um ou mais dias, cada um com a sua hora; o admin lança a convocatória, que vem com o próximo dia livre) ou «Automático» (os mesmos dias, e a convocatória abre sozinha 1 a 7 dias antes).
+- Pedido para o grupo INATEL de Chaves, que joga duas vezes por semana.
+- A convocatória automática abre uma vez por dia/hora. Se o admin a apagar ou cancelar, não volta a aparecer. Se já houver uma convocatória até 90 minutos dessa hora, não se cria outra.
+- A convocatória automática copia o local habitual e as vagas da última convocatória do clube; o título segue a numeração «Jogo N».
