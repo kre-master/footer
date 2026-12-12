@@ -191,6 +191,8 @@ const PENDING_INVITE_KEY = "footer-pending-invite-v1";
 let pendingInvite = null;
 let groupsLoadedOk = false;
 let currentInviteCode = null;
+let clubEntryBusy = false;
+let registrationLink = false;
 // Grupos novos (fase 3.3): pedidos da propria conta e, para o dono da app, todos os pendentes.
 let isPlatformAdmin = false;
 let groupRequests = [];
@@ -1000,6 +1002,7 @@ function bindEvents() {
   on(els.resetData, "click", resetData);
   on(els.adminLogin, "click", adminLogin);
   on(els.accountSignup, "click", createAccount);
+  on(document.querySelector("#share-footer"), "click", () => openShareDialog());
   on(els.adminLogout, "click", adminLogout);
   bindLoginModal();
   bindSignupModal();
@@ -1016,7 +1019,7 @@ async function initApp() {
   capturePendingInviteFromUrl();
   captureAuthRedirect();
   // Com a copia da ultima visita desenha-se logo e a rede actualiza por tras; sem ela, espera-se pelos dados como antes.
-  if (await warmStart()) {
+  if (!registrationLink && await warmStart()) {
     updateAccessUi();
     applyLandingRoute();
     render();
@@ -1029,6 +1032,10 @@ async function initApp() {
   applyLandingRoute();
   render();
   setupNavigationHistory();
+  if (registrationLink && remoteEnabled && !authRedirect) {
+    if (!currentSession) createAccount();
+    else if (myGroups.length) openNewClubForm();
+  }
   handleAuthRedirect();
 }
 
@@ -1365,7 +1372,7 @@ function writeActiveGroupId(groupId) {
   }
 }
 
-async function loadMyGroups() {
+async function loadMyGroups(preferredGroupId) {
   myGroups = [];
   activeGroupId = null;
   if (!supabaseClient || !currentSession?.user) return false;
@@ -1396,7 +1403,11 @@ async function loadMyGroups() {
       role: row.role,
     }));
   const savedId = readActiveGroupId();
-  activeGroupId = (myGroups.find((group) => group.isFavorite) || myGroups.find((group) => group.id === savedId) || myGroups[0])?.id || null;
+  const active = myGroups.find(group => group.id === preferredGroupId)
+    || myGroups.find(group => group.isFavorite)
+    || myGroups.find(group => group.id === savedId)
+    || myGroups[0];
+  activeGroupId = active?.id || null;
   return true;
 }
 
@@ -1443,7 +1454,7 @@ async function switchActiveGroup(groupId, { stay = false } = {}) {
   updateAccessUi();
 }
 
-async function loadAccountState() {
+async function loadAccountState(preferredGroupId = null) {
   currentSession = null;
   currentProfile = null;
   knownProfiles = [];
@@ -1466,7 +1477,7 @@ async function loadAccountState() {
   // O perfil, os grupos e o resto da conta nao dependem uns dos outros: pedem-se juntos.
   const [{ data: profiles, error: profilesError }, groupsLoaded] = await Promise.all([
     supabaseClient.from("profiles").select("*").order("created_at", { ascending: true }),
-    loadMyGroups(),
+    loadMyGroups(preferredGroupId),
     loadMyTraits(),
     loadMyAvailability(),
     loadGroupRequests(),
@@ -1721,6 +1732,14 @@ async function loadRemoteState() {
 function capturePendingInviteFromUrl() {
   const url = new URL(window.location.href);
   const code = url.searchParams.get("convite");
+  // A recomendação é independente do último convite aberto neste dispositivo.
+  registrationLink = !code && url.searchParams.get("registo") === "1";
+  if (registrationLink) {
+    clearPendingInvite();
+    url.searchParams.delete("registo");
+    history.replaceState(history.state, "", url.toString());
+    return;
+  }
   if (!code) return;
   try {
     window.localStorage.setItem(PENDING_INVITE_KEY, code.trim().toLowerCase());
@@ -1763,12 +1782,9 @@ async function refreshPendingInvite() {
     return;
   }
   const row = data?.[0] || { valid: false };
-  if (row.valid && row.already_member) {
-    clearPendingInvite();
-    return;
-  }
   pendingInvite = {
     code,
+    alreadyMember: Boolean(row.already_member),
     groupName: row.group_name,
     valid: Boolean(row.valid),
     logo: row.logo || "",
@@ -1783,29 +1799,64 @@ async function refreshPendingInvite() {
   };
 }
 
-async function acceptPendingInvite() {
-  if (!pendingInvite?.code || !supabaseClient || !currentSession?.user) return;
-  const { data: groupId, error } = await supabaseClient.rpc("accept_group_invite", { p_code: pendingInvite.code });
-  if (error) {
-    alert(String(error.message || "").includes("invite_not_valid")
-      ? "Este convite ja nao e valido. Pede um link novo ao admin."
-      : `Nao consegui entrar no grupo: ${error.message}`);
-    clearPendingInvite();
-    render();
-    return;
+function personalPlayerName() {
+  return String(currentProfile?.display_name || currentSession?.user?.user_metadata?.display_name || "").trim().slice(0, 40);
+}
+
+// O perfil da conta identifica o jogador mesmo sem clube. Só as fichas do plantel
+// têm resultados. Nunca atribuir o histórico de uma ficha livre pelo nome.
+async function enterClub(groupId, play) {
+  const userId = currentSession.user.id;
+  writeActiveGroupId(groupId);
+  await loadAccountState(groupId);
+  if (currentSession?.user?.id !== userId) return false;
+  if (!groupsLoadedOk || !groupId || activeGroupId !== groupId) {
+    await loadRemoteState();
+    updateAccessUi();
+    applyLandingRoute();
+    alert("Não consegui abrir o clube. Volta a entrar para atualizar os teus clubes.");
+    return false;
   }
-  clearPendingInvite();
-  try {
-    window.localStorage.setItem(`${ACTIVE_GROUP_KEY}:${currentSession.user.id}`, groupId);
-  } catch {
-    // Fica no primeiro grupo.
+  const name = personalPlayerName();
+  if (play && name.length >= 2 && !getMyPendingClaim()) {
+    const { data: roster, error } = await supabaseClient.from("players")
+      .select("linked_user_id").eq("group_id", groupId);
+    // Se há fichas sem conta, o jogador decide se quer recuperar alguma.
+    if (currentSession?.user?.id !== userId || activeGroupId !== groupId) return false;
+    if (!error && roster && !roster.some(row => !row.linked_user_id || row.linked_user_id === userId)) {
+      const result = await supabaseClient.rpc("create_own_player", { p_group_id: groupId, p_name: name });
+      if (result.error && !result.error.message?.includes("already_linked")) {
+        alert("Já estás no clube. Para terminar, entra em Eu e adiciona o teu jogador ao plantel.");
+      }
+    }
   }
-  await loadAccountState();
+  if (currentSession?.user?.id !== userId || activeGroupId !== groupId) return false;
   await loadRemoteState();
-  // A seguir escolhe a sua carta no grupo ("Es um destes?"), no separador Eu.
-  showView("me");
   updateAccessUi();
-  render();
+  return remoteEnabled && activeGroupId === groupId;
+}
+
+async function acceptPendingInvite() {
+  if (clubEntryBusy || !pendingInvite?.valid || !supabaseClient || !currentSession?.user) return;
+  clubEntryBusy = true;
+  try {
+    const { code, alreadyMember } = pendingInvite;
+    const { data: groupId, error } = await supabaseClient.rpc("accept_group_invite", { p_code: code });
+    if (error) {
+      const invalid = String(error.message || "").includes("invite_not_valid");
+      if (invalid) clearPendingInvite();
+      alert(invalid ? "Este convite já não é válido. Pede outro ao administrador."
+        : "Não consegui entrar no clube. Tenta novamente.");
+      updateAccessUi();
+      render();
+      return;
+    }
+    clearPendingInvite();
+    if (await enterClub(groupId, !alreadyMember)) showView("me");
+    render();
+  } finally {
+    clubEntryBusy = false;
+  }
 }
 
 // Faixa no topo: convite por aceitar, ou conta ainda sem grupo.
@@ -1828,9 +1879,9 @@ function renderGroupBanner() {
       </div>`;
   } else if (pendingInvite) {
     html = `
-      <div><strong>Foste convidado para ${escapeHtml(pendingInvite.groupName || "um grupo")}.</strong><p>Entras como jogador; depois escolhes o teu perfil.</p></div>
+      <div><strong>${pendingInvite.alreadyMember ? "Já pertences a" : "Foste convidado para"} ${escapeHtml(pendingInvite.groupName || "um clube")}.</strong><p>Vais usar o teu jogador neste clube.</p></div>
       <div class="actions">
-        <button class="primary-btn" data-invite-accept>Entrar no grupo</button>
+        <button class="primary-btn" data-invite-accept>${pendingInvite.alreadyMember ? "Abrir clube" : "Entrar no clube"}</button>
         <button class="ghost-btn" data-invite-dismiss>Agora nao</button>
       </div>`;
   } else if (!["me", "club", "search"].includes(currentViewName) && remoteEnabled && currentSession?.user && groupsLoadedOk && !myGroups.length) {
@@ -1845,11 +1896,7 @@ function renderGroupBanner() {
   banner.innerHTML = html;
   banner.querySelector("[data-invite-accept]")?.addEventListener("click", acceptPendingInvite);
   banner.querySelector("[data-open-public-games]")?.addEventListener("click", () => showView("public-games"));
-  banner.querySelector("[data-open-new-group]")?.addEventListener("click", () => {
-    newGroupFormOpen = true;
-    showView("club");
-    renderNewGroupPanel();
-  });
+  banner.querySelector("[data-open-new-group]")?.addEventListener("click", openNewClubForm);
   banner.querySelector("[data-invite-login]")?.addEventListener("click", openLoginModal);
   banner.querySelector("[data-invite-signup]")?.addEventListener("click", createAccount);
   banner.querySelector("[data-invite-dismiss]")?.addEventListener("click", () => {
@@ -1863,13 +1910,13 @@ function renderInvitePanel() {
   const panel = document.querySelector("#invite-panel");
   if (!panel) return;
   if (!isAdmin || !activeGroupId || !remoteEnabled) {
-    panel.innerHTML = `<div class="empty-state">So admins de um grupo conseguem convidar.</div>`;
+    panel.innerHTML = `<div class="empty-state">Só os administradores do clube podem convidar.</div>`;
     return;
   }
   const link = currentInviteCode ? getInviteLink(currentInviteCode) : "";
   panel.innerHTML = `
     <div class="account-card">
-      <p>Partilha o link no grupo do WhatsApp. Quem entrar fica como jogador de ${escapeHtml(getActiveGroup()?.name || "o grupo")} e escolhe o seu perfil; tu aprovas em Pedidos.</p>
+      <p>Este convite dá acesso a <strong>${escapeHtml(getActiveGroup()?.name || "este clube")}</strong>. Cada amigo entra com o seu jogador. Só tens de confirmar pedidos para recuperar fichas antigas.</p>
       ${link ? `
         <input class="invite-link" type="text" readonly value="${escapeHtml(link)}" aria-label="Link de convite">
         <div class="actions">
@@ -1877,6 +1924,7 @@ function renderInvitePanel() {
           <button class="ghost-btn" data-invite-copy>Copiar</button>
           <button class="ghost-btn" data-invite-renew>Gerar novo link</button>
         </div>
+        <span role="status"></span>
         <p class="hint">Gerar um novo link anula o anterior.</p>
       ` : `<div class="actions"><button class="primary-btn" data-invite-load>Mostrar link de convite</button></div>`}
     </div>
@@ -1885,32 +1933,74 @@ function renderInvitePanel() {
   panel.querySelector("[data-invite-renew]")?.addEventListener("click", () => {
     if (confirm("Gerar um novo link? O link atual deixa de funcionar.")) loadInviteCode(true);
   });
-  panel.querySelector("[data-invite-copy]")?.addEventListener("click", async (event) => {
+  if (link) bindShareActions(panel, link, getActiveGroup());
+}
+
+function bindShareActions(panel, link, group) {
+  const valid = () => !group || (group.id === activeGroupId && isAdmin && link === getInviteLink(currentInviteCode));
+  panel.querySelector("[data-invite-copy]").onclick = async () => {
+    if (!valid()) return;
+    const field = panel.querySelector(".invite-link");
+    const feedback = panel.querySelector('[role="status"]');
     try {
       await navigator.clipboard.writeText(link);
-      event.currentTarget.textContent = "Copiado";
+      feedback.textContent = "Link copiado.";
     } catch {
-      window.prompt("Copia o link de convite:", link);
+      field.focus();
+      field.select();
+      feedback.textContent = "Selecionámos o link. Usa a opção Copiar.";
     }
-  });
-  panel.querySelector("[data-invite-share]")?.addEventListener("click", () => {
-    const text = `Junta-te a ${getActiveGroup()?.name || "nos"} no Footer: ${link}`;
+  };
+  panel.querySelector("[data-invite-share]").onclick = () => {
+    if (!valid()) return;
+    const text = group ? `Entra no clube ${group.name} na Footer com o teu jogador: ${link}`
+      : `Experimenta a Footer! Cria o teu jogador e organiza jogos com os teus amigos: ${link}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
-  });
+  };
+}
+
+function openShareDialog(group = null, created = false) {
+  if (group && (!isAdmin || group.id !== activeGroupId || !currentInviteCode)) return;
+  const panel = document.querySelector("#share-dialog");
+  const link = group ? getInviteLink(currentInviteCode) : getRegistrationLink();
+  panel.querySelector("#share-context").textContent = group ? (created ? "Clube criado" : "Convite do clube") : "Para outros grupos";
+  panel.querySelector("#share-heading").textContent = group ? "Convidar para " + group.name : "Partilhar a Footer";
+  panel.querySelector("#share-description").textContent = group
+    ? "Quem receber este link pode entrar no clube. Cada amigo cria o seu jogador ou usa a conta que já tem."
+    : "Envia este link a quem quiser criar o próprio jogador e organizar jogos. Não dá acesso ao teu clube.";
+  panel.querySelector("#share-feedback").textContent = "";
+  panel.querySelector("#share-link").value = link;
+  panel.querySelector("#share-whatsapp").textContent = group ? "Convidar por WhatsApp" : "Enviar por WhatsApp";
+  bindShareActions(panel, link, group);
+  panel.showModal();
 }
 
 async function loadInviteCode(renew) {
-  if (!requireAdmin() || !supabaseClient || !activeGroupId) return;
-  const { data, error } = await supabaseClient.rpc("get_group_invite", { p_group_id: activeGroupId, p_renew: renew });
-  if (error) {
-    alert(`Nao consegui obter o link: ${error.message}`);
-    return;
+  if (!remoteEnabled || !isAdmin || !supabaseClient || !activeGroupId) return false;
+  const groupId = activeGroupId;
+  const { data, error } = await supabaseClient.rpc("get_group_invite", { p_group_id: groupId, p_renew: renew });
+  if (activeGroupId !== groupId || !isAdmin) return false;
+  if (error || !data) {
+    alert("Não consegui obter o convite. Tenta novamente em Clube → Convidar amigos.");
+    return false;
   }
   currentInviteCode = data;
   renderInvitePanel();
+  return true;
 }
 
-// Conta: pedir um grupo novo (o dono da app aprova).
+async function inviteFriends(created = false) {
+  const group = getActiveGroup();
+  if (group && await loadInviteCode(false)) openShareDialog(group, created);
+}
+
+function openNewClubForm() {
+  newGroupFormOpen = true;
+  showView("club");
+  renderNewGroupPanel();
+  requestAnimationFrame(() => document.querySelector('[data-new-group="name"]')?.focus());
+}
+
 function renderNewGroupPanel() {
   const panel = document.querySelector("#new-group-panel");
   if (!panel) return;
@@ -1918,9 +2008,9 @@ function renderNewGroupPanel() {
     panel.innerHTML = "";
     return;
   }
+  if (newGroupFormOpen && panel.querySelector("[data-new-group]")) return;
   const mine = groupRequests.filter((row) => row.requested_by === currentSession.user.id);
   const pending = mine.find((row) => row.status === "pending");
-  const lastDecided = mine.find((row) => row.status === "approved" || row.status === "rejected");
   let body;
   if (pending) {
     body = `
@@ -1929,35 +2019,37 @@ function renderNewGroupPanel() {
   } else if (newGroupFormOpen) {
     body = `
       <div class="new-group-form">
-        <input data-new-group="name" maxlength="60" placeholder="Nome do clube">
-        <input data-new-group="location" maxlength="80" placeholder="Campo / local">
+        <label class="auth-field">Nome do clube
+          <input data-new-group="name" maxlength="60" minlength="2" placeholder="Ex. Sábados FC" required>
+        </label>
+        <label class="club-check"><input type="checkbox" data-new-group="play" checked>
+          <span>Também vou jogar${personalPlayerName() ? " · " + escapeHtml(personalPlayerName()) : ""}</span>
+        </label>
+        <p class="hint">Desmarca se só vais organizar. Podes convidar os teus amigos logo a seguir.</p>
+        <details><summary>Campo e horário habitual (opcional)</summary>
+        <input data-new-group="location" maxlength="80" aria-label="Campo ou local" placeholder="Campo / local">
         <div class="new-group-when">
           <select data-new-group="weekday" aria-label="Dia habitual">
             <option value="">Dia habitual</option>
             ${WEEKDAY_PLURAL.map((label, index) => `<option value="${index}">${label}</option>`).join("")}
           </select>
-          <input data-new-group="time" type="time" value="21:00" aria-label="Hora habitual">
+          <input data-new-group="time" type="time" aria-label="Hora habitual">
         </div>
-        <textarea data-new-group="notes" maxlength="300" rows="2" placeholder="Notas (opcional)"></textarea>
+        <textarea data-new-group="notes" maxlength="300" rows="2" aria-label="Notas" placeholder="Notas (opcional)"></textarea>
+        </details>
       </div>
       <div class="actions">
         <button class="primary-btn" data-submit-new-group>Criar clube</button>
         <button class="ghost-btn" data-close-new-group>Cancelar</button>
       </div>`;
   } else {
-    body = `
-      ${lastDecided?.status === "approved" ? `<p class="hint good">O grupo ${escapeHtml(lastDecided.name)} foi aprovado.</p>` : ""}
-      ${lastDecided?.status === "rejected" ? `<p class="hint warn">O pedido do grupo ${escapeHtml(lastDecided.name)} nao foi aprovado.</p>` : ""}
-      <p>Tens um grupo de amigos que joga com regularidade? Cria o teu clube, com convocatorias e perfis privados. Ficas logo como dono e convidas os teus amigos.</p>
-      <div class="actions"><button class="ghost-btn" data-open-new-group>Criar um clube</button></div>`;
+    panel.innerHTML = "";
+    return;
   }
   panel.innerHTML = `<div class="account-card"><h3>Criar um clube</h3>${body}</div>`;
-  panel.querySelector("[data-open-new-group]")?.addEventListener("click", () => {
-    newGroupFormOpen = true;
-    renderNewGroupPanel();
-  });
   panel.querySelector("[data-close-new-group]")?.addEventListener("click", () => {
     newGroupFormOpen = false;
+    renderClubPanel();
     renderNewGroupPanel();
   });
   panel.querySelector("[data-submit-new-group]")?.addEventListener("click", (event) => submitNewGroup(event.currentTarget));
@@ -1978,35 +2070,40 @@ async function submitNewGroup(button = null) {
     alert("Escreve o nome do grupo.");
     return;
   }
+  const play = panel.querySelector('[data-new-group="play"]').checked;
   const weekday = value("weekday");
   const time = value("time");
-  let result;
-  await runWithButton(button, async () => {
-    result = await supabaseClient.rpc("create_group", {
-    p_name: value("name"),
-    p_location: value("location"),
-    p_schedule: formatSchedule(weekday === "" ? null : Number(weekday), time || null),
-    p_notes: value("notes"),
-    p_weekday: weekday === "" ? null : Number(weekday),
-    p_time: time || null,
+  if (clubEntryBusy) return;
+  clubEntryBusy = true;
+  try {
+    await runWithButton(button, async () => {
+      const { data: groupId, error } = await supabaseClient.rpc("create_group", {
+        p_name: value("name"),
+        p_location: value("location"),
+        p_schedule: formatSchedule(weekday === "" ? null : Number(weekday), time || null),
+        p_notes: value("notes"),
+        p_weekday: weekday === "" ? null : Number(weekday),
+        p_time: time || null,
+      });
+      if (error) {
+        alert(String(error.message || "").includes("group_limit_reached")
+          ? "Já és dono de dois clubes. Não podes criar mais."
+          : "Não consegui criar o clube. Tenta novamente.");
+        return false;
+      }
+      newGroupFormOpen = false;
+      if (!await enterClub(groupId, play)) {
+        render();
+        return false;
+      }
+      showView("events");
+      render();
+      await inviteFriends(true);
+      return true;
     });
-    return !result.error;
-  });
-  const { data: groupId, error } = result;
-  if (error) {
-    alert(String(error.message || "").includes("group_limit_reached")
-      ? "Ja es dono de 2 grupos. Nao da para criar mais."
-      : `Nao consegui criar o grupo: ${error.message}`);
-    return;
+  } finally {
+    clubEntryBusy = false;
   }
-  newGroupFormOpen = false;
-  writeActiveGroupId(groupId);
-  await loadAccountState();
-  await loadRemoteState();
-  await loadGroupRequests();
-  updateAccessUi();
-  showView("events");
-  render();
 }
 
 // Dono da app: aprovar ou recusar grupos novos.
@@ -2055,7 +2152,6 @@ function renderOnboardingPanel() {
   const panel = document.querySelector("#onboarding-panel");
   if (!panel) return;
   const group = getActiveGroup();
-  const hasPlayers = state.players.length >= 6;
   const hasGame = Boolean((state.events || []).length || state.games.length);
   const show = isOnboardingNeeded();
   panel.classList.toggle("hidden", !show);
@@ -2071,29 +2167,27 @@ function renderOnboardingPanel() {
       </div>
     </div>
     <ol class="onboarding-steps">
-      <li class="${hasPlayers ? "done" : ""}">
-        <strong>Adicionar jogadores</strong> <span class="metric">${state.players.length} no grupo</span>
-        <p class="hint">${ratingsVisible() ? 'Um por linha. Podes juntar a nota de 1 a 100 no fim (ex.: "Rui 75"). Sem nota, todos comecam iguais e a forma ajusta com os jogos.' : "Um nome por linha. Neste clube nao ha notas: todos comecam iguais e as equipas equilibram-se pela forma, jogo a jogo. Cada um pode depois pôr a sua foto."}</p>
-        <textarea data-onboarding-players rows="5" placeholder="${ratingsVisible() ? "Rui 75&#10;Tiago&#10;Andre 68" : "Rui&#10;Tiago&#10;Andre"}"></textarea>
-        <div class="actions"><button class="primary-btn" data-onboarding-add>Adicionar</button></div>
-      </li>
       <li>
-        <strong>Convidar o grupo</strong>
-        <p class="hint">Cada um entra pelo link e escolhe o seu perfil.</p>
-        <div class="actions"><button class="ghost-btn" data-onboarding-invite>Ver link de convite</button></div>
+        <strong>${state.players.length} no plantel</strong>
+        <p class="hint">Envia o convite ao grupo. Cada amigo entra com o seu jogador.</p>
+        <div class="actions"><button type="button" class="primary-btn" data-onboarding-invite>Convidar amigos</button></div>
       </li>
       <li class="${hasGame ? "done" : ""}">
-        <strong>Primeira convocatoria</strong>
-        <p class="hint">No separador "Nova convocatoria".</p>
-        <div class="actions"><button class="ghost-btn" data-onboarding-event>Criar convocatoria</button></div>
+        <strong>Primeiro jogo</strong>
+        <p class="hint">Podes marcar o jogo mesmo antes de todos entrarem.</p>
+        <div class="actions"><button type="button" class="ghost-btn" data-onboarding-event>Marcar jogo</button></div>
+      </li>
+      <li>
+        <details><summary>Adicionar nomes à mão (opcional)</summary>
+          <p class="hint">Um por linha. Quem já tiver ficha pode pedir o respetivo histórico ao entrar.</p>
+          <textarea data-onboarding-players rows="4" aria-label="Nomes dos jogadores" placeholder="Rui&#10;Tiago&#10;André"></textarea>
+          <div class="actions"><button type="button" class="ghost-btn" data-onboarding-add>Adicionar</button></div>
+        </details>
       </li>
     </ol>
   `;
   panel.querySelector("[data-onboarding-add]")?.addEventListener("click", addOnboardingPlayers);
-  panel.querySelector("[data-onboarding-invite]")?.addEventListener("click", async () => {
-    showView("claims");
-    await loadInviteCode(false);
-  });
+  panel.querySelector("[data-onboarding-invite]")?.addEventListener("click", () => inviteFriends());
   panel.querySelector("[data-onboarding-event]")?.addEventListener("click", () => showView("new-game"));
 }
 
@@ -2142,11 +2236,20 @@ async function addOnboardingPlayers() {
   render();
 }
 
-function getInviteLink(code) {
+function getEntryLink(key, value) {
   const url = new URL(getShareAppUrl());
   url.search = "";
-  url.searchParams.set("convite", code);
+  url.hash = "";
+  url.searchParams.set(key, value);
   return url.toString();
+}
+
+function getRegistrationLink() {
+  return getEntryLink("registo", "1");
+}
+
+function getInviteLink(code) {
+  return getEntryLink("convite", code);
 }
 
 async function loadGroupRequests() {
@@ -2615,7 +2718,7 @@ function updateAccessUi(message) {
     else if (isPlatformAdmin) defaultMode = "Online: dono da app";
     else if (isAdmin) defaultMode = "Online: admin";
     else if (linkedPlayer) defaultMode = `Online: ${linkedPlayer.name}`;
-    else defaultMode = "Online: conta sem perfil";
+    else defaultMode = activeGroupId ? "Online: membro" : "Online: jogador";
   }
   const activeGroup = myGroups.length > 1 ? getActiveGroup() : null;
   const mode = message || (activeGroup ? `${activeGroup.name} · ${defaultMode.replace(/^Online: /, "")}` : defaultMode);
@@ -2858,12 +2961,18 @@ function setSignupStep(step) {
   document.querySelector("#signup-verify")?.classList.toggle("hidden", !verify);
   document.querySelector("#signup-oauth")?.classList.toggle("hidden", verify || !getOAuthProviders().length);
   document.querySelector("#signup-resend")?.classList.toggle("hidden", !verify);
+  document.querySelector("#signup-correct")?.classList.toggle("hidden", !verify);
+  const invite = pendingInvite?.valid ? pendingInvite : null;
+  document.querySelector("#signup-context").textContent = invite ? "Convite · " + invite.groupName : "Footer";
+  document.querySelector("#signup-intent").textContent = invite
+    ? "Ao confirmares o email, entras no clube " + invite.groupName + "."
+    : "O jogador é teu. Depois podes criar um clube ou entrar num que já exista.";
   // Campos escondidos ficam desligados para o browser nao exigir que estejam preenchidos.
   document.querySelectorAll("#signup-fields input").forEach((input) => { input.disabled = verify; });
   const submit = document.querySelector("#signup-submit");
-  if (submit) submit.textContent = verify ? "Confirmar email" : "Criar conta";
+  if (submit) submit.textContent = verify ? "Confirmar email" : signupButtonLabel();
   const title = document.querySelector("#signup-title");
-  if (title) title.textContent = verify ? "Confirmar email" : "Criar conta";
+  if (title) title.textContent = verify ? "Confirma o email" : "Cria o teu jogador";
   const emailLabel = document.querySelector("#signup-verify-email");
   if (emailLabel) emailLabel.textContent = signupVerifyEmail;
   const code = document.querySelector("#signup-code");
@@ -2924,7 +3033,7 @@ async function submitSignupCode() {
     setSignupMessage(`Nao consegui confirmar: ${formatAuthError(error || "codigo invalido")}`);
     return;
   }
-  const remember = data.session.user?.user_metadata?.username || signupVerifyEmail;
+  const remember = signupVerifyEmail;
   signupVerifyEmail = "";
   closeSignupModal();
   await finishNewAccountSession(remember);
@@ -2947,6 +3056,10 @@ function setSignupMessage(message, tone = "error") {
   box.classList.toggle("auth-success", tone === "success");
 }
 
+function signupButtonLabel() {
+  return pendingInvite?.valid ? "Criar jogador e entrar" : "Criar conta e jogador";
+}
+
 async function submitSignupForm(event) {
   event.preventDefault();
   if (authActionBusy) return;
@@ -2956,19 +3069,19 @@ async function submitSignupForm(event) {
   }
   const submit = document.querySelector("#signup-submit");
   const email = document.querySelector("#signup-email")?.value.trim() || "";
-  const usernameInput = document.querySelector("#signup-username");
-  const username = normalizeUsername(usernameInput?.value || email.split("@")[0] || "");
   const password = document.querySelector("#signup-password")?.value || "";
-  const displayName = document.querySelector("#signup-name")?.value.trim() || email.split("@")[0];
+  const displayName = document.querySelector("#signup-name")?.value.trim() || "";
+  if (displayName.length < 2) {
+    setSignupMessage("Indica um nome com pelo menos duas letras.");
+    document.querySelector("#signup-name")?.focus();
+    return;
+  }
   if (!email || !password) {
-    setSignupMessage("Preenche o email e a password.");
+    setSignupMessage("Preenche o email e a palavra-passe.");
     return;
   }
-  if (!username) {
-    setSignupMessage("Escolhe um username valido.");
-    usernameInput?.focus();
-    return;
-  }
+  // O identificador interno continua editável na conta. O login funciona com o email.
+  const username = normalizeUsername(displayName) || "jogador";
   setSignupMessage("");
   setAuthActionBusy(true);
   if (submit) {
@@ -2987,7 +3100,7 @@ async function submitSignupForm(event) {
     setAuthActionBusy(false);
     if (submit) {
       submit.disabled = false;
-      submit.textContent = "Criar conta";
+      submit.textContent = signupButtonLabel();
     }
   }
   if (error) {
@@ -2996,23 +3109,24 @@ async function submitSignupForm(event) {
   }
   // Email que ja tem conta: o Supabase devolve um utilizador sem identidades e nao envia nada.
   if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) {
-    setSignupMessage("Este email ja tem conta. Usa Entrar ou Esqueci-me da password.");
+    setSignupMessage("Este email já está registado. Escolhe «Já tenho conta» para entrar ou recuperar a palavra-passe.");
     return;
   }
   if (!data.session) {
     signupVerifyEmail = email;
     setSignupStep("verify");
-    setSignupMessage("Conta criada. Falta so confirmar o email com o codigo.", "success");
+    setSignupMessage("Código enviado. Falta confirmar o email.", "success");
     document.querySelector("#signup-code")?.focus();
     return;
   }
   closeSignupModal();
-  await finishNewAccountSession(username);
+  await finishNewAccountSession(email);
 }
 
-async function finishNewAccountSession(username) {
+async function finishNewAccountSession(email) {
+  document.querySelector("#signup-form")?.reset();
   await loadAccountState();
-  rememberLogin(username);
+  rememberLogin(email);
   await loadRemoteState();
   await refreshPendingInvite();
   if (pendingInvite?.valid) {
@@ -3028,18 +3142,21 @@ function bindSignupModal() {
   on(document.querySelector("#signup-form"), "submit", submitSignupForm);
   document.querySelectorAll("[data-close-signup]").forEach((el) => on(el, "click", closeSignupModal));
   on(document.querySelector("#signup-to-login"), "click", () => {
+    const email = document.querySelector("#signup-email").value.trim();
     closeSignupModal();
+    if (email) document.querySelector("#login-user").value = email;
     openLoginModal();
   });
   on(document.querySelector("#signup-resend"), "click", () => resendSignupCode());
   on(document.querySelector("#login-to-signup"), "click", createAccount);
-  const email = document.querySelector("#signup-email");
-  const username = document.querySelector("#signup-username");
-  // Sugere o username a partir do email enquanto o utilizador nao o escrever.
-  on(email, "input", () => {
-    if (username && !username.dataset.touched) username.value = normalizeUsername(email.value.split("@")[0] || "");
+  on(document.querySelector("#signup-correct"), "click", () => {
+    if (authActionBusy) return;
+    document.querySelector("#signup-email").value = signupVerifyEmail;
+    signupVerifyEmail = "";
+    setSignupStep("fields");
+    setSignupMessage("");
+    document.querySelector("#signup-email").focus();
   });
-  on(username, "input", () => { username.dataset.touched = "1"; });
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeSignupModal();
   });
@@ -3428,6 +3545,10 @@ function clearSignedOutData() {
   }, { allowSample: false });
   eventResponses = [];
   eventNoShows = [];
+  newGroupFormOpen = false;
+  document.querySelector("#signup-form")?.reset();
+  meTraitsDraft = null;
+  currentInviteCode = null;
   joinRequests = [];
   publicEvents = [];
   myTraits = null;
@@ -4446,7 +4567,7 @@ function renderAccountPanel() {
     els.accountPanel.innerHTML = `
       <div class="account-card">
         <h3>Entra ou cria conta</h3>
-        <p>Depois de entrares, podes associar a tua conta ao perfil de jogador que ja existe na base.</p>
+        <p>O teu jogador acompanha-te em todos os clubes. Se já tens conta, entra com o teu email.</p>
         <div class="actions">
           <button class="primary-btn" data-account-login>Entrar</button>
           <button class="ghost-btn" data-account-signup>Criar conta</button>
@@ -4464,6 +4585,21 @@ function renderAccountPanel() {
   const availablePlayers = state.players
     .filter((p) => !p.linkedUserId)
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (groupsLoadedOk && !myGroups.length) {
+    els.accountPanel.innerHTML = `
+      <div class="account-card">
+        <p class="eyebrow">O teu jogador</p>
+        <h3>${escapeHtml(personalPlayerName())}</h3>
+        <p>${escapeHtml(user.email || "")}</p>
+        <button type="button" class="primary-btn" data-me-new-club>Criar o meu clube</button>
+        ${renderSecurityActions()}
+      </div>`;
+    els.accountPanel.querySelector("[data-unlink-own-player]")?.remove();
+    els.accountPanel.querySelector("[data-me-new-club]").addEventListener("click", openNewClubForm);
+    bindAccountPanelActions();
+    return;
+  }
 
   if (linkedPlayer) {
     const form = getPlayerForm(linkedPlayer);
@@ -4509,8 +4645,8 @@ function renderAccountPanel() {
 
   els.accountPanel.innerHTML = `
     <div class="account-card">
-      <h3>Qual destes es tu?</h3>
-      <p>Escolhe o teu perfil${getActiveGroup() ? ` em ${escapeHtml(getActiveGroup().name)}` : ""}. Podes responder logo as convocatorias; o admin confirma depois.</p>
+      <h3>${escapeHtml(personalPlayerName() || "O teu jogador")}</h3>
+      <p>${availablePlayers.length ? "Se já jogaste neste clube, escolhe a tua ficha para recuperar o histórico." : "Podes adicionar o teu jogador ao plantel quando quiseres."}</p>
       ${renderSecurityActions()}
       <div class="claim-grid">
         ${availablePlayers.map((p) => `
@@ -4521,15 +4657,14 @@ function renderAccountPanel() {
               ${ratingsVisible() ? `<small>OVR ${p.overall}</small>` : ""}
             </span>
           </button>
-        `).join("") || `<div class="hint">Nao ha perfis livres para reclamar.</div>`}
+        `).join("")}
       </div>
       ${activeGroupId ? `
         <div class="create-own-player">
-          <strong>Nao estas na lista?</strong>
-          <p class="hint">Cria o teu perfil e ficas logo ligado, com uma nota provisoria que o admin acerta depois.</p>
+          <strong>Jogar neste clube</strong>
           <div class="add-guest-row">
             <input data-own-player-name maxlength="40" placeholder="O teu nome" value="${escapeHtml(currentProfile?.display_name || "")}">
-            <button class="ghost-btn" data-create-own-player>Criar o meu perfil</button>
+            <button class="ghost-btn" data-create-own-player>Adicionar o meu jogador</button>
           </div>
         </div>
       ` : ""}
@@ -4561,7 +4696,7 @@ async function createOwnPlayer() {
         : `Nao consegui criar o perfil: ${message}`);
     return;
   }
-  await loadAccountState();
+  await loadAccountState(activeGroupId);
   await loadRemoteState();
   showView("me");
   render();
@@ -8006,10 +8141,10 @@ function renderResponseActions(eventData, myResponse) {
     return `<div class="hint">Entra para responder a esta convocatoria.</div>`;
   }
   if (!linkedPlayer && !isAdmin) {
-    return `<div class="hint warn">Escolhe primeiro a tua carta no separador Eu.</div>`;
+    return `<div class="hint warn">Adiciona o teu jogador ao plantel no separador Eu.</div>`;
   }
   if (isAdmin && !linkedPlayer) {
-    return `<div class="hint">Admin sem perfil associado. Podes acompanhar e fazer equipas.</div>`;
+    return `<div class="hint">Estás a organizar. Para jogar também, adiciona o teu jogador em Eu.</div>`;
   }
   const status = myResponse?.status || "";
   const goingDisabled = status !== "going" && isEventFullForPlayer(eventData, linkedPlayer.id);
@@ -8171,7 +8306,7 @@ async function saveEventResponse(eventId, status) {
   }
   const linkedPlayer = getMyPlayer();
   if (!linkedPlayer) {
-    alert("Escolhe primeiro a tua carta no separador Eu.");
+    alert("Adiciona o teu jogador ao plantel no separador Eu.");
     showView("me");
     return;
   }
@@ -8425,7 +8560,7 @@ async function requestPlayerClaim(playerId) {
     return;
   }
 
-  await loadAccountState();
+  await loadAccountState(activeGroupId);
   updateAccessUi();
   render();
 }
@@ -10719,6 +10854,10 @@ function renderClubPanel() {
   const panel = document.querySelector("#club-panel");
   if (!panel) return;
   const group = getActiveGroup();
+  if (newGroupFormOpen && currentSession?.user) {
+    panel.innerHTML = "";
+    return;
+  }
   if (!group) {
     panel.innerHTML = `
       <div class="club-empty">
@@ -10731,9 +10870,8 @@ function renderClubPanel() {
         </div>
       </div>`;
     panel.querySelector("[data-club-create]")?.addEventListener("click", () => {
-      newGroupFormOpen = true;
-      renderNewGroupPanel();
-      document.querySelector("#new-group-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!currentSession?.user) createAccount();
+      else openNewClubForm();
     });
     panel.querySelector("[data-club-find]")?.addEventListener("click", () => showView("search"));
     return;
@@ -10758,6 +10896,7 @@ function renderClubPanel() {
       ${canEdit && !clubEditing ? '<button type="button" class="ghost-btn pencil-btn" data-edit-club aria-label="Editar o clube" title="Editar">✎</button>' : ""}
     </section>
     ${clubEditing && canEdit ? renderClubEditor(group) : (group.bio ? `<p class="club-bio">${escapeHtml(group.bio)}</p>` : (canEdit ? '<p class="hint">Sem bio ainda. Usa o lápis ✎ para escrever uma.</p>' : ""))}
+    ${canEdit ? '<button type="button" class="primary-btn" data-club-invite>Convidar amigos</button>' : ""}
     <section class="club-stats">
       <div class="club-stat"><b>${finished}</b><span>jogos</span></div>
       <div class="club-stat"><b>${roster.length}</b><span>jogadores</span></div>
@@ -10765,6 +10904,7 @@ function renderClubPanel() {
     <div class="actions club-after"><button type="button" class="ghost-btn" data-club-hof>Hall of Fame</button></div>
     <section class="club-block club-after">
       <h4>Os meus clubes</h4>
+      <button type="button" class="ghost-btn" data-club-create>+ Criar outro clube</button>
       <div class="club-list club-mine">
         ${myGroups.map((item) => {
           const canSwitch = item.id !== group.id;
@@ -10790,6 +10930,8 @@ function renderClubPanel() {
         <p class="hint">O grupo desaparece logo para todos os membros. Podes recupera-lo durante 30 dias em "A minha conta"; depois e apagado de vez, com jogadores, jogos e estatisticas.</p>
         <button type="button" class="danger-btn" data-club-delete="${escapeHtml(group.id)}">Apagar ${escapeHtml(group.name)}</button>
       </section>` : ""}`;
+  panel.querySelector("[data-club-invite]")?.addEventListener("click", () => inviteFriends());
+  panel.querySelector("[data-club-create]")?.addEventListener("click", openNewClubForm);
   bindClubSearch(panel);
   if (canEdit) loadClubJoinRequests(group);
 
@@ -11874,7 +12016,7 @@ function renderMeTraitsCard() {
   return `
     <section class="panel me-block">
       <p class="eyebrow">O teu jogador</p>
-      <h2>Três toques</h2>
+      <h2>Características</h2>
       <p class="hint">Para pedires lugar em jogos abertos. Só o admin do jogo a que pedes para ir vê isto.</p>
       ${renderTraitsChips()}
       <div class="actions"><button type="button" class="primary-btn" data-me-save-traits>Guardar</button></div>
@@ -11902,52 +12044,52 @@ function renderMeInvite() {
   return `
     <section class="panel me-block me-invite">
       ${renderClubSymbol({ logo: invite.logo, name: invite.groupName }, "club-symbol-xl")}
-      <p class="eyebrow">Foste convidado para jogar</p>
+      <p class="eyebrow">${invite.alreadyMember ? "Já pertences a este clube" : "Foste convidado para jogar"}</p>
       <h2>${escapeHtml(invite.groupName || "Grupo")}</h2>
       ${invite.bio ? `<p class="club-bio">${escapeHtml(invite.bio)}</p>` : ""}
       <ul class="me-facts">${facts}</ul>
       <div class="actions">
         ${currentSession?.user
-          ? `<button type="button" class="primary-btn" data-invite-accept>Entrar no grupo</button>
+          ? `<button type="button" class="primary-btn" data-invite-accept>${pendingInvite.alreadyMember ? "Abrir clube" : "Entrar no clube"}</button>
              <button type="button" class="ghost-btn" data-invite-dismiss>Agora não</button>`
-          : `<button type="button" class="primary-btn" data-invite-signup>Criar conta e entrar</button>
+          : `<button type="button" class="primary-btn" data-invite-signup>Criar jogador e entrar</button>
              <button type="button" class="ghost-btn" data-invite-login>Já tenho conta</button>`}
       </div>
-      <p class="hint">Depois escolhes a tua carta no grupo. Demora um minuto.</p>
+      ${invite.alreadyMember ? "" : '<p class="hint">Entras com o teu jogador. Se já jogaste aqui, podes recuperar a tua ficha.</p>'}
     </section>`;
 }
 
 function renderMeWelcome() {
   return `
     <section class="panel me-block me-welcome">
-      <p class="eyebrow">Bem-vindo ao Footer</p>
-      <h2>Futebol entre amigos, sem confusão no WhatsApp</h2>
-      <p>Convocatórias, equipas equilibradas, resultados, cartas e vídeos dos jogos.</p>
-      <div class="actions">
-        <button type="button" class="primary-btn" data-me-signup>Criar conta</button>
-        <button type="button" class="ghost-btn" data-me-login>Entrar</button>
+      <p class="eyebrow">Bem-vindo à Footer</p>
+      <h2>Futebol entre amigos</h2>
+      <p>Cria o teu jogador. Podes organizar o teu grupo, entrar num clube ou encontrar um jogo.</p>
+      <div class="entry-actions">
+        <button type="button" class="primary-btn" data-me-signup>Criar conta e jogador</button>
+        <button type="button" class="ghost-btn" data-me-login>Já tenho conta</button>
       </div>
-    </section>
-    <div class="me-paths">
-      <article class="me-path"><strong>Recebi um convite</strong><p>Abre o link que te enviaram no WhatsApp. O grupo aparece logo aqui.</p></article>
-      <article class="me-path"><strong>Quero jogar</strong><p>Cria conta e vê os jogos abertos de grupos que precisam de jogadores.</p></article>
-      <article class="me-path"><strong>Quero organizar</strong><p>Cria conta e depois o teu clube: convocatórias, equipas e pagamentos num só sítio.</p></article>
-    </div>`;
+      <p class="hint">Recebeste um convite? Abre o link que te enviaram para entrares nesse clube.</p>
+    </section>`;
 }
 
 function renderMeNoClub() {
-  const name = currentProfile?.display_name || "";
+  const name = personalPlayerName();
   return `
     <section class="panel me-block">
-      <p class="eyebrow">${name ? `Olá, ${escapeHtml(name)}` : "Olá"}</p>
-      <h2>Ainda não tens clube</h2>
-      <p>Se te enviaram um convite, abre o link no telemóvel. Entretanto podes procurar jogo ou criar o teu clube.</p>
-      <div class="actions">
-        <button type="button" class="primary-btn" data-me-new-club>Criar o meu clube</button>
-        <button type="button" class="ghost-btn" data-me-go="search">Procurar clubes</button>
+      <div class="entry-identity">
+        <span aria-hidden="true">${escapeHtml(initials(name))}</span>
+        <div><p class="eyebrow">O teu jogador</p><h2>${escapeHtml(name || "Jogador")}</h2></div>
       </div>
+      <p>O teu jogador está pronto. Queres organizar jogos com os teus amigos?</p>
+      <div class="entry-actions">
+        <button type="button" class="primary-btn" data-me-new-club>Criar o meu clube</button>
+        <button type="button" class="ghost-btn" data-me-go="search">Procurar clube</button>
+        <button type="button" class="ghost-btn" data-me-go="public-games">Agora não · Ver jogos abertos</button>
+      </div>
+      <p class="hint">Já tens um convite? Abre o link para entrares no clube com este jogador.</p>
     </section>
-    ${hasAllTraits() ? "" : renderMeTraitsCard()}
+    ${hasAllTraits() ? "" : `<details class="panel entry-traits"><summary>Completar o meu perfil · opcional</summary>${renderMeTraitsCard()}</details>`}
     ${renderOpenGamesRow()}
     ${renderAvailabilityShortcut()}`;
 }
@@ -11958,10 +12100,10 @@ function renderMeFirstSteps() {
     <section class="panel me-block me-first-steps">
       <p class="eyebrow">${escapeHtml(getActiveGroup()?.name || "")}</p>
       <h2>Primeiros passos do teu clube</h2>
-      <p class="hint">Junta os jogadores, envia o link de convite e lança a primeira convocatória.</p>
+      <p class="hint">Convida os amigos e marca o primeiro jogo. Cada um entra com o seu jogador.</p>
       <div class="actions">
         <button type="button" class="primary-btn" data-me-go="events">Abrir primeiros passos</button>
-        <button type="button" class="ghost-btn" data-me-go="claims">Link de convite</button>
+        <button type="button" class="ghost-btn" data-me-invite>Convidar amigos</button>
       </div>
     </section>`;
 }
@@ -11970,6 +12112,9 @@ function renderMeNoPlayer() {
   const group = getActiveGroup();
   const claim = getMyPendingClaim();
   const claimPlayer = getPendingClaimPlayer();
+  if (claim && !claimPlayer) {
+    return `<section class="panel me-block"><h2>Ficha pendente</h2><p>O teu pedido noutro clube ainda aguarda confirmação. Podes consultar os jogos deste clube.</p></section>`;
+  }
   if (claim) {
     return `
       ${renderMeFirstSteps()}
@@ -11991,28 +12136,26 @@ function renderMeNoPlayer() {
     .sort((a, b) => Number(Boolean(a.isGuest)) - Number(Boolean(b.isGuest)) || a.name.localeCompare(b.name));
   return `
     ${renderMeFirstSteps()}
-    <section class="panel me-block me-claim">
-      <p class="eyebrow">${escapeHtml(group?.name || "")}</p>
-      <h2>És um destes?</h2>
-      <p class="hint">${free.length ? "O admin já criou cartas para quem joga. Escolhe a tua: podes responder logo às convocatórias e o admin confirma depois." : "Ainda não há cartas livres neste grupo. Cria o teu jogador aqui em baixo."}</p>
-      ${free.length ? `
+    <section class="panel me-block me-new-player">
+      <p class="eyebrow">${escapeHtml(group?.name || "Clube")}</p>
+      <h2>Jogar neste clube</h2>
+      <label class="auth-field"><span>O teu nome no plantel</span>
+        <input id="me-player-name" maxlength="40" value="${escapeHtml(personalPlayerName())}" autocomplete="nickname"></label>
+      <button type="button" class="primary-btn" data-me-create-player>Adicionar o meu jogador</button>
+      ${free.length ? '<p class="hint">Já jogaste aqui? Para manteres o histórico, escolhe a tua ficha abaixo em vez de criar outra.</p>' : ""}
+    </section>
+    ${free.length ? `
+      <section class="panel me-block me-claim">
+        <h2>Recuperar uma ficha</h2>
+        <p class="hint">Podes responder logo aos jogos. O administrador confirma o histórico depois.</p>
         <div class="me-rail me-claim-rail">
           ${free.map((playerData) => `
             <button type="button" class="me-claim-card" data-me-claim="${escapeHtml(playerData.id)}" aria-label="Sou eu: ${escapeHtml(playerData.name)}">
               <span class="me-card-wrap">${renderPlayerCard(playerData)}</span>
               <span class="ghost-btn">Sou eu</span>
             </button>`).join("")}
-        </div>` : ""}
-    </section>
-    <section class="panel me-block me-new-player">
-      <p class="eyebrow">Não estás na lista?</p>
-      <h2>Cria o teu jogador</h2>
-      <label class="auth-field"><span>Como te chamam no jogo</span>
-        <input id="me-player-name" maxlength="40" value="${escapeHtml(currentProfile?.display_name || "")}" autocomplete="nickname"></label>
-      ${renderTraitsChips()}
-      <div class="actions"><button type="button" class="primary-btn" data-me-create-player>Criar o meu jogador</button></div>
-      <p class="hint">${ratingsVisible() ? "Começas com a nota média do grupo. O admin acerta depois." : "Neste clube não há notas: as equipas equilibram-se pela forma."} Depois podes pôr a tua foto de perfil.</p>
-    </section>
+        </div>
+      </section>` : ""}
     <div class="me-now">${renderNextGameCard()}</div>`;
 }
 
@@ -12077,8 +12220,7 @@ async function createMePlayer(button) {
         : `Nao consegui criar o jogador: ${message}`);
     return;
   }
-  if (meTraitsDraft && Object.values(meTraitsDraft).some(Boolean)) await saveTraitsDraft();
-  await loadAccountState();
+  await loadAccountState(activeGroupId);
   await loadRemoteState();
   justRevealedPlayerId = getLinkedPlayer()?.id || null;
   setTimeout(() => { justRevealedPlayerId = null; }, 1600);
@@ -12116,12 +12258,8 @@ function bindMeActions(root) {
     await requestPlayerClaim(button.dataset.meClaim);
     renderMePanel();
   }));
-  root.querySelector("[data-me-new-club]")?.addEventListener("click", () => {
-    newGroupFormOpen = true;
-    showView("club");
-    renderNewGroupPanel();
-    requestAnimationFrame(() => document.querySelector("#new-group-panel")?.scrollIntoView({ behavior: "smooth", block: "center" }));
-  });
+  root.querySelector("[data-me-new-club]")?.addEventListener("click", openNewClubForm);
+  root.querySelector("[data-me-invite]")?.addEventListener("click", () => inviteFriends());
   root.querySelector("[data-me-signup]")?.addEventListener("click", createAccount);
   root.querySelector("[data-invite-signup]")?.addEventListener("click", createAccount);
   root.querySelector("[data-me-login]")?.addEventListener("click", openLoginModal);

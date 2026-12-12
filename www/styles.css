@@ -9279,3 +9279,48 @@ body.boot-refreshing::before {
 .gd-highlights .tracking-highlight strong { font-size: 1.6rem; }
 .gd-highlights .tracking-highlight strong small { font-size: .7rem; }
 .gd-highlights .tracking-highlight em { font-size: 11px; font-weight: 500; color: var(--muted); }
+
+/* Registo, jogador sem clube e partilha. */
+#share-dialog {
+  width: min(420px, calc(100% - 24px));
+  border: 0;
+  padding: 8px;
+  background: transparent;
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+#share-dialog::backdrop { background: rgb(3 6 14 / 72%); }
+#share-dialog .auth-card { width: 100%; grid-template-columns: minmax(0, 1fr); }
+#share-dialog :is(h2, p), .entry-identity :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+#share-context, #signup-context { padding-inline-end: 32px; overflow-wrap: anywhere; }
+#share-feedback:empty, #new-group-panel:empty { display: none; }
+#share-feedback { font-size: 14px; text-align: center; }
+#account-dropdown { max-height: calc(100dvh - 88px); overflow-y: auto; }
+.entry-actions, .new-group-form details[open] { display: grid; gap: 10px; }
+.entry-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.entry-identity > span {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  flex: none;
+  border-radius: 50%;
+  font-size: 21px;
+  font-weight: 800;
+  color: var(--ink);
+  background: var(--surface-strong);
+  border: 2px solid currentColor;
+}
+.entry-traits > summary, .new-group-form summary, .onboarding-steps summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding-block: 10px;
+}
+.entry-traits { padding: 8px 18px; }
+.entry-traits[open] > .panel { padding: 10px 0; box-shadow: none; background: none; border: 0; }
+.new-group-form .club-check { align-items: center; color: var(--ink); font-size: 16px; }
+.new-group-form [data-new-group="play"] { width: 22px; min-height: 22px; height: 22px; flex: none; padding: 0; }
+.new-group-form details[open] > * { margin-bottom: 8px; }
+#signup-form input, .new-group-form input, #share-link { font-size: 16px; }
+#view-club #new-group-panel:not(:empty) { order: -1; }
+#share-link { min-height: 0; resize: none; line-height: 1.35; margin: 0; }

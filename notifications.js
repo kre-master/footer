@@ -8,6 +8,16 @@
   // Cada push com mudancas para os jogadores acrescenta uma entrada no topo, em linguagem simples.
   const CHANGELOG = [
     {
+      version: "1.30.0",
+      date: "2026-12-12",
+      title: "Um jogador, vários clubes",
+      items: [
+        "Cria o teu jogador ao registar a conta, mesmo antes de entrares num clube.",
+        "No menu da conta, toca em Partilhar a Footer para recomendar a app a outro grupo.",
+        "Ao criar o clube, escolhe se também vais jogar. Em Clube, usa Convidar amigos para partilhar o convite.",
+      ],
+    },
+    {
       version: "1.29.0",
       date: "2026-12-12",
       title: "Três temas inspirados nas camisolas",
