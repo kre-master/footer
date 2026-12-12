@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Big+Shoulders+Display:wght@700;800;900&family=Lilita+One&family=Nunito:wght@400;600;700;800;900&display=swap">
-    <link rel="stylesheet" href="styles.css?v=20261210-frame1">
+    <link rel="stylesheet" href="styles.css?v=20261212-entrada1">
     <link rel="stylesheet" id="theme-caderneta-link" href="theme-caderneta.css?v=20261126-temas2">
     <link rel="stylesheet" href="themes.css?v=20261212-camisolas1">
     <script src="themes.js?v=20261212-camisolas1"></script>
@@ -49,6 +49,7 @@
             <div class="account-dropdown hidden" id="account-dropdown" role="menu">
               <div class="menu-group hidden" id="group-switcher" role="group" aria-label="Grupo"></div>
               <button class="menu-item" type="button" role="menuitem" data-view="account">Conta</button>
+              <button id="share-footer" class="menu-item" type="button" role="menuitem">Partilhar a Footer</button>
               <button id="owner-menu-item" class="menu-item role-owner-item hidden" type="button" role="menuitem" data-view="owner">Painel do dono</button>
               <button id="switch-account" class="menu-item hidden" type="button" role="menuitem">Trocar conta</button>
               <button id="admin-login" class="menu-item" type="button" role="menuitem">Entrar</button>
@@ -569,46 +570,57 @@
       </form>
     </div>
 
+    <dialog id="share-dialog" aria-labelledby="share-heading" closedby="any">
+      <form method="dialog" class="auth-card">
+        <button type="submit" class="auth-close" aria-label="Fechar">&times;</button>
+        <p id="share-context" class="eyebrow"></p>
+        <h2 id="share-heading"></h2>
+        <p id="share-description"></p>
+        <textarea id="share-link" class="invite-link" rows="3" readonly aria-label="Link para partilhar"></textarea>
+        <button type="button" class="primary-btn" id="share-whatsapp" data-invite-share autofocus>Enviar por WhatsApp</button>
+        <button type="button" class="ghost-btn" id="share-copy" data-invite-copy>Copiar link</button>
+        <span id="share-feedback" role="status"></span>
+      </form>
+    </dialog>
+
     <div id="signup-modal" class="auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="signup-title">
       <div class="auth-modal-backdrop" data-close-signup></div>
       <form id="signup-form" class="auth-card" autocomplete="on">
         <button type="button" class="auth-close" data-close-signup aria-label="Fechar">&times;</button>
         <img class="auth-logo" src="assets/footer-logo-sm.png?v=20261106-perf1" width="56" height="56" alt="">
         <div>
-          <p class="eyebrow">Junta-te ao grupo</p>
-          <h2 id="signup-title">Criar conta</h2>
+          <p class="eyebrow" id="signup-context">O teu jogador</p>
+          <h2 id="signup-title">Cria o teu jogador</h2>
         </div>
         <div id="signup-oauth" class="auth-oauth hidden"></div>
         <div id="signup-fields" class="auth-step">
         <label class="auth-field">
-          <span>Nome a mostrar</span>
-          <input id="signup-name" name="name" type="text" autocomplete="nickname" placeholder="Como te chamam no jogo">
+          <span>Como te chamam no jogo?</span>
+          <input id="signup-name" name="name" type="text" autocomplete="nickname" minlength="2" maxlength="40" required>
         </label>
         <label class="auth-field">
           <span>Email</span>
-          <input id="signup-email" name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required>
+          <input id="signup-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
         </label>
         <label class="auth-field">
-          <span>Username</span>
-          <input id="signup-username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
-        </label>
-        <label class="auth-field">
-          <span>Password</span>
+          <span>Palavra-passe (mínimo de 6 caracteres)</span>
           <input id="signup-password" name="new-password" type="password" autocomplete="new-password" minlength="6" required>
         </label>
+        <p class="auth-hint" id="signup-intent"></p>
         </div>
         <div id="signup-verify" class="auth-step hidden">
-          <p class="auth-hint">Enviamos um codigo para <strong id="signup-verify-email"></strong>. Escreve-o aqui para confirmar o email (se nao o vires, procura no spam).</p>
+          <p class="auth-hint">Enviámos um código para <strong id="signup-verify-email"></strong>. Escreve-o aqui para confirmar o email. Se não o vires, procura no spam.</p>
           <label class="auth-field">
-            <span>Codigo do email</span>
+            <span>Código do email</span>
             <input id="signup-code" name="one-time-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" spellcheck="false">
           </label>
         </div>
         <p id="signup-message" class="auth-error hidden" role="alert"></p>
-        <button id="signup-submit" class="primary-btn" type="submit">Criar conta</button>
+        <button id="signup-submit" class="primary-btn" type="submit">Criar conta e jogador</button>
         <div class="auth-links">
-          <button id="signup-resend" class="auth-link hidden" type="button">Enviar outro codigo</button>
-          <button id="signup-to-login" class="auth-link" type="button">Ja tenho conta</button>
+          <button id="signup-resend" class="auth-link hidden" type="button">Reenviar código</button>
+          <button id="signup-correct" class="auth-link hidden" type="button">Corrigir email</button>
+          <button id="signup-to-login" class="auth-link" type="button">Já tenho conta</button>
         </div>
       </form>
     </div>
@@ -675,12 +687,12 @@
     <script src="player-insights.js?v=20261028-review1"></script>
     <script src="month-review.js?v=20261028-review1"></script>
     <script src="tracking-metrics.js?v=20261110-vert1"></script>
-    <script src="notifications.js?v=20261212-camisolas1"></script>
+    <script src="notifications.js?v=20261212-entrada1"></script>
     <script src="heart-rate.js?v=20261105-hr9"></script>
     <script src="video-lab.js?v=20261210-frame1"></script>
     <script src="fantasy-league.js?v=20261114-jogo3niveis"></script>
     <script src="balneario.js?v=20261114-jogo3niveis"></script>
     <script src="xp-results.js?v=20261113-xp1"></script>
-    <script src="app.js?v=20261210-frame1"></script>
+    <script src="app.js?v=20261212-entrada1"></script>
   </body>
 </html>

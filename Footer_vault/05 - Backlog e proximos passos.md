@@ -181,3 +181,8 @@ Desenho: pagina privada "Planta da App Footer" (https://claude.ai/artifact/9bk3p
 - [ ] Preparar as camadas e os ornamentos indicados na folha Producao 5080, reutilizando bases do catalogo e os pilotos locais em tecido e papel.
 - [ ] Validar individualmente as metricas de tracking antes da atribuicao de recompensas. xG e xA permanecem na fase de avaliacao tecnica.
 - [ ] Definir titularidade da subscricao e acesso a video e analises historicas apos o fim do Premium.
+
+## Piloto da entrada · 2026-12-12
+
+- Depois de publicar a versão 1.30.0, testar com dois dispositivos e emails reais. Recomendar a app, criar jogador, criar clube, partilhar convite, aceitar e verificar uma ficha por membro. Confirmar também o registo sem clube e a recuperação de uma ficha antiga.
+- Manter o piloto de jogos e a repetição semanal como trabalho separado. O link de registo e o convite de clube não são links para convocatórias.

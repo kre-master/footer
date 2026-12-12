@@ -241,3 +241,7 @@ Validacoes:
 - Documento em [[13 - Metricas, recompensas e producao]]. Folha de trabalho em https://docs.google.com/spreadsheets/d/1xMK0hfpC3mFXU6_GuJO81e6no7FbmLl34-lzVbbNiAQ/edit e captura estruturada em `/home/joao/maestro/output/footer-recompensas-2026-11-11/plano-recompensas.json`.
 - Propostas de patamares, correspondencias e uso cosmetico assinaladas para revisao. A implementacao do motor, a economia de XP e a producao dos novos recursos correspondem a etapas seguintes.
 - A pedido do utilizador, preparada passagem completa para o Claude em `/home/joao/maestro/output/Footer_Handoff_Claude_Metricas_Recompensas_2026-11-11.md`, com as 262 decisoes, nove comentarios, 23 conquistas propostas, inventario de 81 recursos, casos de dados opcionais, operacao da RTX 5080 e proximos passos.
+
+## 2026-12-12 · Recomendar a Footer e convidar para um clube
+
+Uma pessoa quer mostrar a Footer a outro grupo sem o juntar ao clube onde joga. O percurso começa no registo. A conta já identifica o jogador antes de existir um clube. Ao criar o clube, o organizador escolhe se também joga e recebe o convite pronto para partilhar. A versão local 1.30.0 implementa esta decisão. Ver notas 03 a 05.

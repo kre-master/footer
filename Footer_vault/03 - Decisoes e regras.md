@@ -351,3 +351,10 @@ O browser integrado/Codex browser pode falhar com sandbox no Windows. Preferir t
 - O relatorio coletivo de video fica reservado ao admin do clube, conforme o comentario em G3-088.
 - O desenho tem de suportar fontes opcionais nunca usadas, iniciadas mais tarde, interrompidas e retomadas, por clube e jogador.
 - As associacoes de itens, os patamares de raridade e as regras de progressao na nota 13 sao propostas para revisao. O modelo de XP e os eventuais bonus virtuais continuam por decidir.
+
+## Registo e entrada no plantel · 2026-12-12
+
+- Qualquer pessoa pode recomendar a app pelo menu do avatar, em «Partilhar a Footer». O link de registo não inclui o clube e substitui convites anteriores pendentes nesse dispositivo.
+- Nome de jogo, email e palavra-passe criam a conta e o jogador pessoal. O nome de utilizador é automático e continua editável na conta. Não pedir características para começar.
+- A identidade pessoal acompanha a conta. A ficha com resultados, cartas e presenças pertence a cada clube. O dono pode desmarcar «Também vou jogar» para ficar apenas na gestão.
+- O convite do clube é reservado à partilha pelos administradores. O botão «Convidar amigos» aparece em Clube e nos primeiros passos. Colar nomes é opcional. Se houver fichas livres, o utilizador escolhe entre adicionar o jogador e pedir uma ficha antiga. Nunca atribuir o histórico apenas pelo nome. A confirmação pelo administrador mantém-se.
