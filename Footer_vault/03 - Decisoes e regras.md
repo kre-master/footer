@@ -364,3 +364,10 @@ O browser integrado/Codex browser pode falhar com sandbox no Windows. Preferir t
 - Cada convocatória define o máximo de jogadores, de 10 (5 contra 5) a 22 (11 contra 11). A nova convocatória repete o máximo da anterior. Em «Gerir convocatória» pode mudar-se, mas nunca abaixo de quem já disse Vou.
 - Com número ímpar as equipas ficam desiguais (9 contra 8). Para outra divisão (9 contra 7), o admin muda jogadores de equipa à mão.
 - Com mais de 6 por equipa o campo usa linhas (7 = 2-3-2, 8 = 3-3-2, 9 = 3-3-3, 10 = 3-4-3, 11 = 4-4-3) e as cartas encolhem. A imagem para o WhatsApp diz «JOGO 9V8».
+
+## Jogos regulares por clube · 2026-12-12
+
+- Cada clube escolhe em Clube > Editar como marca os jogos: «Quando quiserem» (sem dias fixos), «Dias fixos» (um ou mais dias, cada um com a sua hora; o admin lança a convocatória, que vem com o próximo dia livre) ou «Automático» (os mesmos dias, e a convocatória abre sozinha 1 a 7 dias antes).
+- Pedido para o grupo INATEL de Chaves, que joga duas vezes por semana.
+- A convocatória automática abre uma vez por dia/hora. Se o admin a apagar ou cancelar, não volta a aparecer. Se já houver uma convocatória até 90 minutos dessa hora, não se cria outra.
+- A convocatória automática copia o local habitual e as vagas da última convocatória do clube; o título segue a numeração «Jogo N».

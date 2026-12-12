@@ -10966,6 +10966,83 @@ function resizeClubLogo(file) {
   });
 }
 
+// Editor do plano de jogos dentro de "Editar clube".
+let clubPlanDraft = null;
+const PLAN_WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+function renderGamePlanEditor(plan) {
+  const byWeekday = new Map(plan.slots.map((slot) => [slot.weekday, slot]));
+  const fallbackTime = plan.slots[0]?.time || "21:00";
+  return `
+    <div class="auth-field game-plan" data-game-plan>
+      <span>Como marcam os jogos</span>
+      <div class="week-switch game-plan-modes">
+        ${Object.entries(GAME_PLAN_MODES).map(([key, item]) => `
+          <button type="button" class="ghost-btn ${plan.mode === key ? "selected" : ""}" data-plan-mode="${key}" aria-pressed="${plan.mode === key}">${item.label}</button>`).join("")}
+      </div>
+      <p class="hint">${GAME_PLAN_MODES[plan.mode].hint}</p>
+      ${plan.mode === "free" ? "" : `
+        <div class="weekday-rows game-plan-days">
+          ${PLAN_WEEK_ORDER.map((weekday) => {
+            const slot = byWeekday.get(weekday);
+            return `<div class="weekday-row">
+              <label class="day-chip ${slot ? "selected" : ""}">
+                <input type="checkbox" data-plan-day="${weekday}" ${slot ? "checked" : ""}>
+                ${WEEKDAY_SHORT[weekday]}
+              </label>
+              <input type="time" data-plan-time="${weekday}" value="${escapeHtml(slot?.time || fallbackTime)}" aria-label="Hora de ${WEEKDAY_PLURAL[weekday]}" ${slot ? "" : "disabled"}>
+            </div>`;
+          }).join("")}
+        </div>
+        ${plan.mode === "auto" ? `
+          <label class="game-date-control game-plan-open"><span>A convocatória abre</span>
+            <select data-plan-open>
+              ${[1, 2, 3, 4, 5, 6, 7].map((days) => `<option value="${days}" ${plan.openDays === days ? "selected" : ""}>${days === 1 ? "1 dia antes" : `${days} dias antes`}</option>`).join("")}
+            </select></label>` : ""}`}
+    </div>`;
+}
+
+function readGamePlanEditor(root, mode) {
+  const box = root.querySelector("[data-game-plan]");
+  const current = clubPlanDraft || getGroupPlan();
+  if (!box) return current;
+  const slots = [...box.querySelectorAll("[data-plan-day]:checked")].map((input) => ({
+    weekday: Number(input.dataset.planDay),
+    time: box.querySelector(`[data-plan-time="${input.dataset.planDay}"]`)?.value || "21:00",
+  }));
+  const openDays = Number(box.querySelector("[data-plan-open]")?.value) || current.openDays || 3;
+  const nextMode = mode || current.mode;
+  // Ao passar de "quando quiserem" para dias fixos, guarda os dias que ja havia (ou nenhum).
+  return { mode: nextMode, slots: box.querySelector("[data-plan-day]") ? slots : current.slots, openDays };
+}
+
+function bindGamePlanEditor(editor, rerender) {
+  editor.querySelectorAll("[data-plan-mode]").forEach((button) => button.addEventListener("click", () => {
+    clubPlanDraft = readGamePlanEditor(editor, button.dataset.planMode);
+    rerender();
+  }));
+  editor.querySelectorAll("[data-plan-day]").forEach((input) => input.addEventListener("change", () => {
+    const row = input.closest(".weekday-row");
+    row?.querySelector(".day-chip")?.classList.toggle("selected", input.checked);
+    const time = row?.querySelector("[data-plan-time]");
+    if (time) time.disabled = !input.checked;
+  }));
+}
+
+async function saveGroupPlan(group, plan) {
+  if (plan.mode !== "free" && !plan.slots.length) return { error: { message: "Escolhe pelo menos um dia." }, invalid: true };
+  const { error } = await supabaseClient.rpc("set_group_game_plan", {
+    p_group_id: group.id, p_mode: plan.mode, p_slots: plan.mode === "free" ? [] : plan.slots, p_open_days: plan.openDays,
+  });
+  if (!error) return { error: null };
+  // Migracao por aplicar: grava pelo menos o primeiro dia, como antes.
+  console.warn("Game plan save failed. Run supabase/game-plan-migration.sql.", error);
+  if (plan.mode === "auto" || plan.slots.length > 1) return { error };
+  const first = plan.mode === "free" ? null : plan.slots[0];
+  const fallback = await supabaseClient.rpc("set_group_schedule", { p_group_id: group.id, p_weekday: first?.weekday ?? null, p_time: first?.time ?? null });
+  return { error: fallback.error };
+}
+
 function renderClubEditor(group) {
   const draft = clubDraftLogo;
   const preview = { logo: draft, name: group.name };
@@ -10979,14 +11056,7 @@ function renderClubEditor(group) {
       </div>
       <label class="auth-field"><span>Local habitual (entra automatico nas convocatorias)</span>
         <input name="location" type="text" maxlength="80" value="${escapeHtml(group.defaultLocation)}" placeholder="Ex.: Pavilhao Municipal, Maia"></label>
-      <div class="auth-field"><span>Dia e hora habituais (preenchem a proxima convocatoria)</span>
-        <div class="new-group-when">
-          <select name="weekday" aria-label="Dia habitual">
-            <option value="">Sem dia fixo</option>
-            ${WEEKDAY_PLURAL.map((label, index) => `<option value="${index}" ${getGroupSchedule(group).weekday === index ? "selected" : ""}>${label}</option>`).join("")}
-          </select>
-          <input name="time" type="time" value="${escapeHtml(getGroupSchedule(group).time || "")}" aria-label="Hora habitual">
-        </div></div>
+      ${renderGamePlanEditor(clubPlanDraft || getGroupPlan(group))}
       <label class="club-check"><input name="public" type="checkbox" ${group.isPublic ? "checked" : ""}>
         <span>Perfil publico: qualquer pessoa pode encontrar o clube e ver so o nome, simbolo e bio.</span></label>
       <div class="club-editor-block">
@@ -11057,6 +11127,7 @@ function renderClubPanel() {
       ${canEdit && !clubEditing ? '<button type="button" class="ghost-btn pencil-btn" data-edit-club aria-label="Editar o clube" title="Editar">✎</button>' : ""}
     </section>
     ${clubEditing && canEdit ? renderClubEditor(group) : (group.bio ? `<p class="club-bio">${escapeHtml(group.bio)}</p>` : (canEdit ? '<p class="hint">Sem bio ainda. Usa o lápis ✎ para escrever uma.</p>' : ""))}
+    ${clubEditing && canEdit ? "" : `<p class="club-plan">${escapeHtml(describeGroupPlan(getGroupPlan(group)))}</p>`}
     ${canEdit ? '<button type="button" class="primary-btn" data-club-invite>Convidar amigos</button>' : ""}
     <section class="club-stats">
       <div class="club-stat"><b>${finished}</b><span>jogos</span></div>
@@ -11099,6 +11170,7 @@ function renderClubPanel() {
   panel.querySelector("[data-edit-club]")?.addEventListener("click", () => {
     clubEditing = true;
     clubDraftLogo = group.logo;
+    clubPlanDraft = null;
     renderClubPanel();
   });
   panel.querySelector("[data-club-hof]")?.addEventListener("click", () => showView("stats"));
@@ -11120,8 +11192,15 @@ function renderClubPanel() {
     group.bio = String(data.get("bio") || "");
     group.defaultLocation = String(data.get("location") || "");
     group.isPublic = data.has("public");
-    group.settings = { ...(group.settings || {}), weekday: data.get("weekday") === "" ? undefined : Number(data.get("weekday")), time: String(data.get("time") || "") || undefined };
+    clubPlanDraft = readGamePlanEditor(editor);
   };
+  bindGamePlanEditor(editor, () => {
+    const data = new FormData(editor);
+    group.bio = String(data.get("bio") || "");
+    group.defaultLocation = String(data.get("location") || "");
+    group.isPublic = data.has("public");
+    renderClubPanel();
+  });
   editor.querySelectorAll("[data-emblem]").forEach((button) => button.addEventListener("click", () => {
     clubDraftLogo = `preset:${button.dataset.emblem}`;
     keepBio();
@@ -11146,6 +11225,7 @@ function renderClubPanel() {
   });
   editor.querySelector("[data-cancel-club-edit]")?.addEventListener("click", () => {
     clubEditing = false;
+    clubPlanDraft = null;
     renderClubPanel();
   });
   editor.addEventListener("submit", async (event) => {
@@ -11161,12 +11241,28 @@ function renderClubPanel() {
       alert(`Nao consegui guardar: ${error.message}. Confirma que a migracao group-profile-migration.sql foi aplicada.`);
       return;
     }
-    const weekday = data.get("weekday") === "" ? null : Number(data.get("weekday"));
-    const time = String(data.get("time") || "") || null;
-    const { error: scheduleError } = await supabaseClient.rpc("set_group_schedule", { p_group_id: group.id, p_weekday: weekday, p_time: time });
-    if (scheduleError) console.warn("Group schedule save failed. Run supabase/onboarding-migration.sql.", scheduleError);
-    Object.assign(group, { bio: bio.trim().slice(0, 300), logo: clubDraftLogo, isPublic, defaultLocation, settings: { ...(group.settings || {}), weekday: weekday ?? undefined, time: time ?? undefined } });
+    const plan = readGamePlanEditor(editor);
+    const planResult = await saveGroupPlan(group, plan);
+    Object.assign(group, { bio: bio.trim().slice(0, 300), logo: clubDraftLogo, isPublic, defaultLocation });
+    if (planResult.error) {
+      clubPlanDraft = plan;
+      alert(planResult.invalid
+        ? planResult.error.message
+        : `Guardei o resto, mas nao consegui guardar os dias de jogo: ${planResult.error.message}. Confirma que a migracao game-plan-migration.sql foi aplicada.`);
+      renderClubPanel();
+      return;
+    }
+    const slots = plan.mode === "free" ? [] : plan.slots;
+    const first = slots[0];
+    group.settings = {
+      ...(group.settings || {}),
+      schedule_mode: plan.mode, slots, auto_open_days: plan.openDays,
+      weekday: first?.weekday, time: first?.time,
+    };
+    clubPlanDraft = null;
     clubEditing = false;
+    // A convocatoria automatica pode ter aberto ao guardar.
+    if (plan.mode === "auto") loadRemoteState().then(() => render()).catch(() => {});
     renderClubTab();
     renderClubPanel();
   });
@@ -12027,6 +12123,68 @@ function getGroupSchedule(group = getActiveGroup()) {
 function formatSchedule(weekday, time) {
   if (weekday == null && !time) return "";
   return `${weekday != null ? WEEKDAY_PLURAL[weekday] : "Jogo"}${time ? ` às ${time}` : ""}`;
+}
+
+// Como o clube marca os jogos (supabase/game-plan-migration.sql): quando quiserem, dias fixos ou automatico.
+// Clubes sem plano gravado: com dia habitual contam como "dias fixos" (um dia), sem dia como "quando quiserem".
+const GAME_PLAN_MODES = {
+  free: { label: "Quando quiserem", hint: "Sem dias fixos: o admin lança cada convocatória quando há jogo." },
+  fixed: { label: "Dias fixos", hint: "Jogam sempre nos mesmos dias. O admin lança a convocatória, que já vem com o próximo dia e hora." },
+  auto: { label: "Automático", hint: "Jogam sempre nos mesmos dias e a convocatória abre sozinha, sem o admin fazer nada." },
+};
+
+function getGroupPlan(group = getActiveGroup()) {
+  const settings = group?.settings || {};
+  const validTime = (value) => /^\d{2}:\d{2}$/.test(value || "");
+  let slots = Array.isArray(settings.slots)
+    ? settings.slots.filter((slot) => Number.isInteger(slot?.weekday) && slot.weekday >= 0 && slot.weekday <= 6 && validTime(slot.time))
+    : null;
+  let mode = ["free", "fixed", "auto"].includes(settings.schedule_mode) ? settings.schedule_mode : null;
+  if (!slots || !mode) {
+    const { weekday, time } = getGroupSchedule(group);
+    slots = weekday != null ? [{ weekday, time: time || "21:00" }] : [];
+    mode = slots.length ? "fixed" : "free";
+  }
+  if (mode !== "free" && !slots.length) mode = "free";
+  slots = [...new Map(slots.map((slot) => [slot.weekday, slot])).values()].sort((a, b) => a.weekday - b.weekday);
+  const openDays = Math.min(7, Math.max(1, Number(settings.auto_open_days) || 3));
+  return { mode, slots: mode === "free" ? [] : slots, openDays };
+}
+
+// "Terças e Quintas às 20:00" ou "Terças às 20:00 · Quintas às 21:30".
+function formatGroupPlan(plan) {
+  if (!plan?.slots?.length) return "";
+  const times = new Set(plan.slots.map((slot) => slot.time));
+  if (times.size === 1) {
+    const days = plan.slots.map((slot) => WEEKDAY_PLURAL[slot.weekday]);
+    const list = days.length > 1 ? `${days.slice(0, -1).join(", ")} e ${days[days.length - 1]}` : days[0];
+    return `${list} às ${plan.slots[0].time}`;
+  }
+  return plan.slots.map((slot) => `${WEEKDAY_PLURAL[slot.weekday]} às ${slot.time}`).join(" · ");
+}
+
+function describeGroupPlan(plan) {
+  if (plan.mode === "free") return "Jogos marcados quando o grupo quiser";
+  const when = formatGroupPlan(plan);
+  return plan.mode === "auto"
+    ? `${when} · a convocatória abre sozinha ${plan.openDays === 1 ? "1 dia" : `${plan.openDays} dias`} antes`
+    : when;
+}
+
+// Proximas datas dos dias fixos, por ordem (hora local do aparelho).
+function nextPlanOccurrences(plan, from = new Date(), days = 14) {
+  const list = [];
+  for (let add = 0; add <= days; add += 1) {
+    const day = new Date(from);
+    day.setDate(day.getDate() + add);
+    plan.slots.filter((slot) => slot.weekday === day.getDay()).forEach((slot) => {
+      const [hours, minutes] = slot.time.split(":").map(Number);
+      const date = new Date(day);
+      date.setHours(hours, minutes, 0, 0);
+      if (date > from) list.push(date);
+    });
+  }
+  return list.sort((a, b) => a - b);
 }
 
 function formatShortDateTime(value) {
@@ -17675,8 +17833,14 @@ function euro(value) {
   return `${formatted}€`;
 }
 
-// Proximo dia e hora habituais do clube (por defeito, terca as 21:00).
+// Proximo dia fixo do clube que ainda nao tem convocatoria; sem dias fixos, terca as 21:00.
 function defaultEventDate() {
+  const plan = getGroupPlan();
+  if (plan.slots.length) {
+    const taken = (state.events || []).filter((item) => item.status !== "cancelled").map((item) => new Date(item.startsAt).getTime());
+    const free = nextPlanOccurrences(plan).find((date) => !taken.some((at) => Math.abs(at - date.getTime()) <= 90 * 60 * 1000));
+    if (free) return free;
+  }
   const { weekday, time } = getGroupSchedule();
   const [hours, minutes] = (time || "21:00").split(":").map(Number);
   const date = new Date();

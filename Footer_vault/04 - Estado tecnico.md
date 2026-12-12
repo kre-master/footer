@@ -624,3 +624,9 @@ Quando forem adicionadas novas tabelas ou politicas, rever `supabase/schema.sql`
 - GAME_MIN_PLAYERS 10 e GAME_MAX_PLAYERS 22 em app.js; clampGameMaxPlayers substitui os limites fixos de 12. Sem migração: events.max_players não tem limite na base.
 - generateSuggestions: até 14 jogadores testa todas as divisões; acima disso searchTeamDivisions (24 recomeços ao acaso + trocas entre equipas). 22 jogadores levam cerca de 0,3 s no desktop.
 - Campo: getFieldLines/getLinesPosition para mais de 6 por equipa, classes pitch-crowded (>6) e pitch-packed (>8). Exportação usa cardWidth menor. Testes em tests/game-size.test.mjs. Cache 20261212-jogadores1.
+
+## Jogos regulares por clube · versão local 1.32.0 · 2026-12-12
+
+- Migração `supabase/game-plan-migration.sql` (aplicada pelo utilizador a 2026-12-12): `groups.settings` ganha `schedule_mode` (free/fixed/auto), `slots` ([{weekday 0-6, time}]) e `auto_open_days` (1-7); `weekday`/`time` passam a ser o primeiro dia (convite e apps antigas). RPC `set_group_game_plan` (só admin do grupo). `private.open_scheduled_events` (pg_cron `footer-open-scheduled-events`, minuto 3 de cada hora, e logo ao gravar o modo automático) insere em `events` e regista em `private.auto_event_log`. Horas em Europe/Lisbon.
+- App: `getGroupPlan`, `formatGroupPlan`, `describeGroupPlan`, `nextPlanOccurrences`; `defaultEventDate` usa o próximo dia fixo sem convocatória (±90 min). Editor `renderGamePlanEditor` em `renderClubEditor` (rascunho em `clubPlanDraft`); linha `.club-plan` na página do clube. Sem a migração, um só dia em «Dias fixos» grava com `set_group_schedule`.
+- Cache 20261212-jogos2. Testado: cenários SQL em Postgres 16 local (permissões, dias inválidos/duplicados, abrir só dentro da janela, sem duplicar, apagada não reaparece, modo livre) e simulação no Chromium com Supabase simulado (editor, gravação, linha do clube, data pré-preenchida).
