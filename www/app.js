@@ -140,10 +140,10 @@ const samplePlayers = [
   player("p-demo-15", "Jogador 15", 68, 82, 83, 91, 70, 68, 77),
 ];
 
-// Jogadores por jogo (2026-12-12): cada convocatoria define o maximo, de 5 contra 5 ate 11 contra 11.
+// Jogadores por jogo (2026-12-12): cada convocatoria define o maximo, de 5 contra 5 ate 15 contra 15.
 // Com numero impar as equipas ficam desiguais (9 contra 8); o admin ainda pode mudar jogadores de equipa.
 const GAME_MIN_PLAYERS = 10;
-const GAME_MAX_PLAYERS = 22;
+const GAME_MAX_PLAYERS = 30;
 
 function clampGameMaxPlayers(value) {
   return clampNumber(Number(value) || 12, GAME_MIN_PLAYERS, GAME_MAX_PLAYERS);
@@ -162,7 +162,7 @@ function renderEventMaxPlayersHint() {
   const value = Number(els.eventMaxPlayers.value);
   els.eventMaxPlayersHint.textContent = value >= GAME_MIN_PLAYERS && value <= GAME_MAX_PLAYERS
     ? `Cheio, dá ${describeTeamSplit(value)}.`
-    : `Entre ${GAME_MIN_PLAYERS} (5 contra 5) e ${GAME_MAX_PLAYERS} (11 contra 11).`;
+    : `Entre ${GAME_MIN_PLAYERS} (5 contra 5) e ${GAME_MAX_PLAYERS} (15 contra 15).`;
 }
 
 const config = window.FIVE5_CONFIG || {};
@@ -8975,7 +8975,7 @@ function scoreTeamDivision(teamA, teamB, context) {
 // entre equipas ate nenhuma troca melhorar. Devolve os melhores pontos de chegada (sem repetidos).
 function searchTeamDivisions(players, teamASize, context, options = {}) {
   const random = options.random || Math.random;
-  const restarts = options.restarts || 24;
+  const restarts = options.restarts || (players.length > 20 ? 12 : 24);
   const results = [];
   for (let attempt = 0; attempt < restarts; attempt += 1) {
     const shuffled = [...players];
@@ -9976,7 +9976,7 @@ function renderPlayerCardPhoto(playerData) {
 // Mais de 6 por equipa: cartas mais pequenas para caberem todas no campo.
 function getPitchClass(sizeA, sizeB) {
   const size = Math.max(sizeA, sizeB);
-  return ["pitch", size > 6 ? "pitch-crowded" : "", size > 8 ? "pitch-packed" : ""].filter(Boolean).join(" ");
+  return ["pitch", size > 6 ? "pitch-crowded" : "", size > 8 ? "pitch-packed" : "", size > 11 ? "pitch-full" : ""].filter(Boolean).join(" ");
 }
 
 function orderTeamForField(players) {
@@ -10008,10 +10008,11 @@ function orderLinesForField(players) {
 }
 
 // Linhas de tras para a frente: 7 = 2-3-2, 8 = 3-3-2, 9 = 3-3-3, 10 = 3-4-3, 11 = 4-4-3.
+// De 12 a 15 ficam tres linhas de 4 ou 5 (15 = 5-5-5), para as cartas nao se tocarem.
 function getFieldLines(teamSize) {
   const known = { 7: [2, 3, 2], 8: [3, 3, 2], 9: [3, 3, 3], 10: [3, 4, 3], 11: [4, 4, 3] };
   if (known[teamSize]) return known[teamSize];
-  const lineCount = Math.ceil(teamSize / 4);
+  const lineCount = Math.max(3, Math.ceil(teamSize / 5));
   return Array.from({ length: lineCount }, (_, i) => Math.floor(teamSize / lineCount) + (i < teamSize % lineCount ? 1 : 0));
 }
 
@@ -10025,7 +10026,7 @@ function getLinesPosition(index, teamSize) {
   }
   const inLine = lines[line];
   const x = lines.length === 1 ? 28 : 9 + (31 * line) / (lines.length - 1);
-  const y = 50 + (slot - (inLine - 1) / 2) * (inLine >= 4 ? 23 : 28);
+  const y = 50 + (slot - (inLine - 1) / 2) * (inLine >= 5 ? 18.5 : inLine === 4 ? 23 : 28);
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
 }
 
@@ -10088,6 +10089,7 @@ function getPosition(side, index, teamSize = 5) {
   const right = left.map((p) => ({ x: 100 - p.x, y: p.y, offsetXPx: p.offsetXPx ? Math.abs(p.offsetXPx) : 0 }));
   const pos = (side === "a" ? left : right)[index] || { x: side === "a" ? 45 : 55, y: 50 };
   // Imagem para o WhatsApp: cartas mais pequenas quando a equipa tem mais de 6.
+  if (teamSize > 11) return { ...pos, cardWidth: 112, cardHeight: 154 };
   if (teamSize > 8) return { ...pos, cardWidth: 128, cardHeight: 176 };
   if (teamSize > 6) return { ...pos, cardWidth: 150, cardHeight: 206 };
   return pos;
@@ -10696,15 +10698,17 @@ async function loadArchiveGames() {
   }
 }
 
+// Mais de 6 por equipa: so as bolinhas, 4 por linha, para o cartao nao crescer (ate 15 contra 15).
 function renderGameTeamColumn(side, players, mvpIds) {
+  const compact = players.length > 6;
   return `
-    <div class="gh-team gh-team-${side}">
+    <div class="gh-team gh-team-${side}${compact ? " gh-team-compact" : ""}"${compact ? ` aria-label="${players.length} jogadores"` : ""}>
       ${players.map((playerData) => {
         const src = getPlayerPhotoSrc(playerData);
         const label = initials(playerData.name);
         return `
           <span class="gh-player">
-            <i class="gh-bubble">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy">` : escapeHtml(label)}</i>
+            <i class="gh-bubble"${compact ? ` title="${escapeHtml(playerData.name)}"` : ""}>${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy">` : escapeHtml(label)}</i>
             <b>${escapeHtml(label)}</b>${mvpIds.has(playerData.id) ? '<em class="gh-mvp" title="MVP" aria-label="MVP">★</em>' : ""}
           </span>`;
       }).join("")}

@@ -8,6 +8,15 @@
   // Cada push com mudancas para os jogadores acrescenta uma entrada no topo, em linguagem simples.
   const CHANGELOG = [
     {
+      version: "1.33.0",
+      date: "2026-12-12",
+      title: "Jogos até 15 contra 15",
+      items: [
+        "Cada convocatória pode ter até 30 jogadores, ou seja 15 contra 15.",
+        "No histórico, os jogos com mais de 6 por equipa mostram só as fotos, para o cartão não crescer.",
+      ],
+    },
+    {
       version: "1.32.0",
       date: "2026-12-12",
       title: "Mais do que um jogo por semana",
