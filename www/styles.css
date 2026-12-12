@@ -9350,3 +9350,11 @@ body.boot-refreshing::before {
 .pitch-packed .card-rating strong { font-size: 9px; }
 .pitch-packed .card-name { font-size: 8px; }
 .pitch-packed .card-photo span { font-size: 12px; }
+.pitch-full .player-dot { width: clamp(44px, 5.6%, 62px); }
+
+/* Historico com equipas grandes: so as bolinhas, 4 por linha, e a estrela do MVP por cima. */
+.gh-team-compact { grid-template-columns: repeat(4, 24px); justify-content: center; gap: 5px 4px; }
+.gh-team-compact .gh-player { position: relative; display: block; }
+.gh-team-compact .gh-player b { display: none; }
+.gh-team-compact .gh-bubble { width: 24px; height: 24px; font-size: 9px; }
+.gh-team-compact .gh-mvp { position: absolute; top: -5px; right: -5px; font-size: 12px; text-shadow: 0 0 2px #fff; }
