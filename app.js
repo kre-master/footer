@@ -140,6 +140,31 @@ const samplePlayers = [
   player("p-demo-15", "Jogador 15", 68, 82, 83, 91, 70, 68, 77),
 ];
 
+// Jogadores por jogo (2026-12-12): cada convocatoria define o maximo, de 5 contra 5 ate 11 contra 11.
+// Com numero impar as equipas ficam desiguais (9 contra 8); o admin ainda pode mudar jogadores de equipa.
+const GAME_MIN_PLAYERS = 10;
+const GAME_MAX_PLAYERS = 22;
+
+function clampGameMaxPlayers(value) {
+  return clampNumber(Number(value) || 12, GAME_MIN_PLAYERS, GAME_MAX_PLAYERS);
+}
+
+function describeTeamSplit(total) {
+  return `${Math.ceil(total / 2)} contra ${Math.floor(total / 2)}`;
+}
+
+function getTeamMakerLimit() {
+  return clampGameMaxPlayers(getCurrentEvent()?.maxPlayers);
+}
+
+function renderEventMaxPlayersHint() {
+  if (!els.eventMaxPlayersHint || !els.eventMaxPlayers) return;
+  const value = Number(els.eventMaxPlayers.value);
+  els.eventMaxPlayersHint.textContent = value >= GAME_MIN_PLAYERS && value <= GAME_MAX_PLAYERS
+    ? `Cheio, dá ${describeTeamSplit(value)}.`
+    : `Entre ${GAME_MIN_PLAYERS} (5 contra 5) e ${GAME_MAX_PLAYERS} (11 contra 11).`;
+}
+
 const config = window.FIVE5_CONFIG || {};
 let state = loadState();
 let supabaseClient = null;
@@ -324,6 +349,7 @@ const els = {
   eventDate: document.querySelector("#event-date"),
   eventLocation: document.querySelector("#event-location"),
   eventMaxPlayers: document.querySelector("#event-max-players"),
+  eventMaxPlayersHint: document.querySelector("#event-max-players-hint"),
   eventPublic: document.querySelector("#event-public"),
   eventPublicOptions: document.querySelector("#event-public-options"),
   eventPublicNeeds: document.querySelector("#event-public-needs"),
@@ -1009,7 +1035,7 @@ function bindEvents() {
   bindRecoveryModal();
   bindNavigation();
   on(els.eventForm, "submit", saveEventFromForm);
-  on(els.eventMaxPlayers, "input", () => { els.eventMaxPlayers.dataset.touched = "1"; });
+  on(els.eventMaxPlayers, "input", () => { els.eventMaxPlayers.dataset.touched = "1"; renderEventMaxPlayersHint(); });
   on(els.eventPublic, "change", () => els.eventPublicOptions?.classList.toggle("hidden", !els.eventPublic.checked));
   on(els.loadEventGoing, "click", loadCurrentEventGoingPlayers);
   on(els.monthlyMonth, "change", () => { currentMonthlyMonth = els.monthlyMonth.value; renderMonthlyRecap(); });
@@ -7549,8 +7575,9 @@ function prefillEventForm() {
   }
   if (els.eventMaxPlayers && !els.eventMaxPlayers.dataset.touched) {
     const last = [...(state.events || [])].sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt))[0];
-    els.eventMaxPlayers.value = clampNumber(Number(last?.maxPlayers) || 12, 10, 12);
+    els.eventMaxPlayers.value = clampGameMaxPlayers(last?.maxPlayers);
   }
+  renderEventMaxPlayersHint();
 }
 
 // Convocatorias abertas dos outros clubes do jogador: so um resumo; para responder muda-se para esse clube.
@@ -7639,6 +7666,9 @@ function renderEventsList() {
       showView("today");
       render();
     });
+  });
+  els.eventsList.querySelectorAll("[data-save-event-max]").forEach((button) => {
+    button.addEventListener("click", () => saveEventMaxPlayersFromList(button.dataset.saveEventMax));
   });
   els.eventsList.querySelectorAll("[data-event-generate]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -8108,7 +8138,7 @@ function renderEventCard(eventData) {
       <div class="actions admin-actions">
         ${isCancelled ? "" : confirmedGame ? `
           <button class="primary-btn" data-event-open-game="${confirmedGame.id}" data-event-id="${eventData.id}">Ver equipas</button>
-        ` : `<button class="primary-btn" data-event-generate="${eventData.id}" ${going.length < eventData.minPlayers || going.length > Math.min(eventData.maxPlayers, 12) ? "disabled" : ""}>Fazer equipas</button>`}
+        ` : `<button class="primary-btn" data-event-generate="${eventData.id}" ${going.length < eventData.minPlayers || going.length > clampGameMaxPlayers(eventData.maxPlayers) ? "disabled" : ""}>Fazer equipas</button>`}
         <button class="ghost-btn" data-event-share="${eventData.id}">WhatsApp</button>
       </div>
       <details class="event-more admin-actions" ${detailsAttrs("manage")} ${pendingJoins ? "open" : ""}>
@@ -8119,6 +8149,13 @@ function renderEventCard(eventData) {
             <input type="datetime-local" data-event-date-edit="${eventData.id}" value="${toDateTimeLocalInput(eventData.startsAt)}">
           </label>
           <button class="ghost-btn" data-save-event-date="${eventData.id}">Guardar data</button>
+        </div>
+        <div class="event-date-edit">
+          <label class="game-date-control">
+            <span>Jogadores (vagas)</span>
+            <input type="number" min="${GAME_MIN_PLAYERS}" max="${GAME_MAX_PLAYERS}" data-event-max-edit="${eventData.id}" value="${eventData.maxPlayers}">
+          </label>
+          <button class="ghost-btn" data-save-event-max="${eventData.id}">Guardar vagas</button>
         </div>
         ${renderEventAdminAdds(eventData)}
         ${renderEventPublicSection(eventData)}
@@ -8213,7 +8250,7 @@ async function saveEventFromForm(event) {
   const title = els.eventTitle.value.trim();
   const startsAt = fromDateTimeLocalInput(els.eventDate.value);
   const location = els.eventLocation.value.trim();
-  const maxPlayers = clampNumber(Number(els.eventMaxPlayers.value || 12), 10, 12);
+  const maxPlayers = clampGameMaxPlayers(els.eventMaxPlayers.value);
   const isPublic = Boolean(els.eventPublic?.checked);
   const publicNeeds = isPublic ? els.eventPublicNeeds?.value || "" : "";
   const publicSpots = isPublic ? clampNumber(Number(els.eventPublicSpots?.value || 1), 1, maxPlayers) : null;
@@ -8270,6 +8307,37 @@ async function saveEventDateFromList(eventId) {
     return;
   }
   await updateEventDate(eventId, startsAt);
+}
+
+// Vagas de uma convocatoria ja criada: nao pode ficar abaixo de quem ja disse Vou.
+async function saveEventMaxPlayersFromList(eventId) {
+  if (!requireAdmin()) return;
+  const eventData = (state.events || []).find((item) => item.id === eventId);
+  const input = [...(els.eventsList?.querySelectorAll("[data-event-max-edit]") || [])]
+    .find((item) => item.dataset.eventMaxEdit === eventId);
+  if (!eventData || !input) return;
+  const value = Number(input.value);
+  if (!Number.isInteger(value) || value < GAME_MIN_PLAYERS || value > GAME_MAX_PLAYERS) {
+    alert(`Escolhe entre ${GAME_MIN_PLAYERS} e ${GAME_MAX_PLAYERS} jogadores.`);
+    return;
+  }
+  const going = getEventGoingCount(eventId);
+  if (value < going) {
+    alert(`Ja ha ${going} jogadores com Vou. Tira alguem antes de baixar as vagas para ${value}.`);
+    return;
+  }
+  const previous = { maxPlayers: eventData.maxPlayers, publicSpots: eventData.publicSpots };
+  eventData.maxPlayers = value;
+  if (eventData.publicSpots) eventData.publicSpots = Math.min(eventData.publicSpots, value);
+  try {
+    await persistState();
+  } catch (error) {
+    Object.assign(eventData, previous);
+    saveState();
+    alert(`Nao consegui guardar as vagas: ${error.message}`);
+    return;
+  }
+  render();
 }
 
 async function updateEventDate(eventId, startsAt) {
@@ -8531,7 +8599,7 @@ function loadCurrentEventGoingPlayers(options = {}) {
   setGameDateInput(eventData.startsAt);
   showView("today");
   render();
-  setHint(`${goingPlayers.length} confirmados carregados da convocatoria "${eventData.title}".`, goingPlayers.length >= 10 && goingPlayers.length <= 12 ? "good" : "warn");
+  setHint(`${goingPlayers.length} confirmados carregados da convocatoria "${eventData.title}".`, goingPlayers.length >= GAME_MIN_PLAYERS && goingPlayers.length <= getTeamMakerLimit() ? "good" : "warn");
   if (options.autoGenerate) {
     generateAndRenderSuggestions({ autoPreviewBest: true });
   }
@@ -8663,15 +8731,16 @@ function renderPlayerList() {
   });
 
   const count = selectedIds.size;
-  els.selectedCount.textContent = `${count}/12`;
+  const limit = getTeamMakerLimit();
+  els.selectedCount.textContent = `${count}/${limit}`;
   els.selectionHint.className = "hint";
-  if (count < 10) {
-    els.selectionHint.textContent = `Faltam ${10 - count} jogadores para fazer equipas.`;
-  } else if (count > 12) {
-    els.selectionHint.textContent = "No maximo 12 jogadores por jogo.";
+  if (count < GAME_MIN_PLAYERS) {
+    els.selectionHint.textContent = `Faltam ${GAME_MIN_PLAYERS - count} jogadores para fazer equipas.`;
+  } else if (count > limit) {
+    els.selectionHint.textContent = `No maximo ${limit} jogadores neste jogo.`;
     els.selectionHint.classList.add("warn");
   } else {
-    els.selectionHint.textContent = `${count} jogadores vao a jogo. Pronto para fazer equipas.`;
+    els.selectionHint.textContent = `${count} jogadores vao a jogo (${describeTeamSplit(count)}). Pronto para fazer equipas.`;
     els.selectionHint.classList.add("good");
   }
 }
@@ -8790,10 +8859,11 @@ function generateAndRenderSuggestions(options = {}) {
   renderCurrentGame();
 
   const selected = getSelectedPlayers();
-  if (selected.length < 10 || selected.length > 12) {
+  const limit = getTeamMakerLimit();
+  if (selected.length < GAME_MIN_PLAYERS || selected.length > limit) {
     currentSuggestions = [];
     renderCurrentGame();
-    setHint("Seleciona entre 10 e 12 jogadores para fazer equipas.", "warn");
+    setHint(`Seleciona entre ${GAME_MIN_PLAYERS} e ${limit} jogadores para fazer equipas.`, "warn");
     return;
   }
 
@@ -8835,57 +8905,107 @@ function getFormBalancePenalty(teamA, teamB) {
   return strongDiff * 5 + weakDiff * 7 + adjustmentDiff * 1.5;
 }
 
-function generateSuggestions(players, games) {
-  const pairHistory = buildPairHistory(games);
-  const teamHistory = buildTeamHistory(games);
+// Ate 14 jogadores (7 contra 7) experimenta todas as divisoes. Acima disso ha demasiadas
+// (11 contra 11 sao mais de 350 mil): parte de divisoes ao acaso e troca pares enquanto melhorar.
+const EXHAUSTIVE_SPLIT_MAX_PLAYERS = 14;
+
+function generateSuggestions(players, games, options = {}) {
+  const context = {
+    pairHistory: buildPairHistory(games),
+    teamHistory: buildTeamHistory(games),
+    ratingOptions: { ratingFor: getPlayerRatingForBalance },
+  };
+  const teamASize = Math.floor(players.length / 2);
   const suggestions = [];
   const seen = new Set();
-
-  const teamASize = Math.floor(players.length / 2);
-  const teamCombos = combinations(players, teamASize);
-  for (const teamA of teamCombos) {
-    const teamAIds = new Set(teamA.map((p) => p.id));
-    const teamB = players.filter((p) => !teamAIds.has(p.id));
-    const keyA = keyForIds(teamA);
-    const keyB = keyForIds(teamB);
-    const divisionKey = [keyA, keyB].sort().join("|");
-    if (seen.has(divisionKey)) continue;
+  const add = (suggestion) => {
+    const divisionKey = [keyForIds(suggestion.teamA), keyForIds(suggestion.teamB)].sort().join("|");
+    if (seen.has(divisionKey)) return;
     seen.add(divisionKey);
+    suggestions.push(suggestion);
+  };
 
-    const ratingOptions = { ratingFor: getPlayerRatingForBalance };
-    const teamAStats = getTeamStats(teamA, ratingOptions);
-    const teamBStats = getTeamStats(teamB, ratingOptions);
-    const diffTotal = Math.abs(teamAStats.total - teamBStats.total);
-    const squadDiff = Math.abs(teamAStats.average - teamBStats.average);
-    const attrDiff =
-      Math.abs(teamAStats.attack - teamBStats.attack) +
-      Math.abs(teamAStats.defense - teamBStats.defense) * 1.25 +
-      Math.abs(teamAStats.physical - teamBStats.physical) +
-      Math.abs(teamAStats.pace - teamBStats.pace) * 0.7;
-    const pairPenalty = sameTeamPairPenalty(teamA, pairHistory) + sameTeamPairPenalty(teamB, pairHistory);
-    const exactPenalty = (teamHistory.get(keyA) || 0) * 12 + (teamHistory.get(keyB) || 0) * 12;
-    const historyPenalty = Math.round(pairPenalty + exactPenalty);
-    const formPenalty = getFormBalancePenalty(teamA, teamB);
-    const score = diffTotal * 3 + squadDiff * 1.7 + attrDiff * 0.45 + historyPenalty + formPenalty;
-
-    suggestions.push({
-      teamA,
-      teamB,
-      benchA: [],
-      benchB: [],
-      teamAStats,
-      teamBStats,
-      squadAStats: teamAStats,
-      squadBStats: teamBStats,
-      diffTotal,
-      squadDiff,
-      historyPenalty,
-      formPenalty: Number(formPenalty.toFixed(2)),
-      score: Number(score.toFixed(2)),
-    });
+  if (players.length <= EXHAUSTIVE_SPLIT_MAX_PLAYERS) {
+    for (const teamA of combinations(players, teamASize)) {
+      const teamAIds = new Set(teamA.map((p) => p.id));
+      add(scoreTeamDivision(teamA, players.filter((p) => !teamAIds.has(p.id)), context));
+    }
+  } else {
+    searchTeamDivisions(players, teamASize, context, options).forEach(add);
   }
 
   return suggestions.sort((a, b) => a.score - b.score || a.diffTotal - b.diffTotal || a.squadDiff - b.squadDiff);
+}
+
+function scoreTeamDivision(teamA, teamB, context) {
+  const { pairHistory, teamHistory, ratingOptions } = context;
+  const teamAStats = getTeamStats(teamA, ratingOptions);
+  const teamBStats = getTeamStats(teamB, ratingOptions);
+  const diffTotal = Math.abs(teamAStats.total - teamBStats.total);
+  const squadDiff = Math.abs(teamAStats.average - teamBStats.average);
+  const attrDiff =
+    Math.abs(teamAStats.attack - teamBStats.attack) +
+    Math.abs(teamAStats.defense - teamBStats.defense) * 1.25 +
+    Math.abs(teamAStats.physical - teamBStats.physical) +
+    Math.abs(teamAStats.pace - teamBStats.pace) * 0.7;
+  const pairPenalty = sameTeamPairPenalty(teamA, pairHistory) + sameTeamPairPenalty(teamB, pairHistory);
+  const exactPenalty = (teamHistory.get(keyForIds(teamA)) || 0) * 12 + (teamHistory.get(keyForIds(teamB)) || 0) * 12;
+  const historyPenalty = Math.round(pairPenalty + exactPenalty);
+  const formPenalty = getFormBalancePenalty(teamA, teamB);
+  const score = diffTotal * 3 + squadDiff * 1.7 + attrDiff * 0.45 + historyPenalty + formPenalty;
+
+  return {
+    teamA,
+    teamB,
+    benchA: [],
+    benchB: [],
+    teamAStats,
+    teamBStats,
+    squadAStats: teamAStats,
+    squadBStats: teamBStats,
+    diffTotal,
+    squadDiff,
+    historyPenalty,
+    formPenalty: Number(formPenalty.toFixed(2)),
+    score: Number(score.toFixed(2)),
+  };
+}
+
+// Pesquisa local para jogos grandes: cada recomeco baralha os jogadores e faz a melhor troca
+// entre equipas ate nenhuma troca melhorar. Devolve os melhores pontos de chegada (sem repetidos).
+function searchTeamDivisions(players, teamASize, context, options = {}) {
+  const random = options.random || Math.random;
+  const restarts = options.restarts || 24;
+  const results = [];
+  for (let attempt = 0; attempt < restarts; attempt += 1) {
+    const shuffled = [...players];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    let teamA = shuffled.slice(0, teamASize);
+    let teamB = shuffled.slice(teamASize);
+    let best = scoreTeamDivision(teamA, teamB, context);
+    for (let pass = 0; pass < 30; pass += 1) {
+      let improved = null;
+      for (let i = 0; i < teamA.length; i += 1) {
+        for (let j = 0; j < teamB.length; j += 1) {
+          const nextA = teamA.slice();
+          const nextB = teamB.slice();
+          nextA[i] = teamB[j];
+          nextB[j] = teamA[i];
+          const candidate = scoreTeamDivision(nextA, nextB, context);
+          if (candidate.score < (improved || best).score) improved = candidate;
+        }
+      }
+      if (!improved) break;
+      best = improved;
+      teamA = improved.teamA;
+      teamB = improved.teamB;
+    }
+    results.push(best);
+  }
+  return results;
 }
 
 function getBenchSplits(bench) {
@@ -9735,7 +9855,7 @@ function renderField(game, options = {}) {
       </div>
     </div>
     ${radarPosition === "top" ? radar : ""}
-    <div class="pitch">
+    <div class="${getPitchClass(squadA.length, squadB.length)}">
       ${orderTeamForField(squadA).map((p, i) => renderDot(p, "team-a", getPosition("a", i, squadA.length), game, options)).join("")}
       ${orderTeamForField(squadB).map((p, i) => renderDot(p, "team-b", getPosition("b", i, squadB.length), game, options)).join("")}
     </div>
@@ -9853,9 +9973,16 @@ function renderPlayerCardPhoto(playerData) {
   return `<span>${escapeHtml(initials(playerData.name))}</span>`;
 }
 
+// Mais de 6 por equipa: cartas mais pequenas para caberem todas no campo.
+function getPitchClass(sizeA, sizeB) {
+  const size = Math.max(sizeA, sizeB);
+  return ["pitch", size > 6 ? "pitch-crowded" : "", size > 8 ? "pitch-packed" : ""].filter(Boolean).join(" ");
+}
+
 function orderTeamForField(players) {
   const remaining = [...players];
   if (remaining.length <= 5) return orderFiveForField(remaining);
+  if (remaining.length > 6) return orderLinesForField(remaining);
   const takeBest = (scoreFn) => {
     let bestIndex = 0;
     for (let i = 1; i < remaining.length; i += 1) {
@@ -9872,6 +9999,34 @@ function orderTeamForField(players) {
   const frontTwo = takeBest((p) => p.shooting * 1.4 + p.pace + p.dribbling * 0.8);
 
   return [backOne, backTwo, wingOne, wingTwo, frontOne, frontTwo, ...remaining].filter(Boolean);
+}
+
+// Equipas grandes: os mais defensivos na linha de tras, os mais atacantes na da frente.
+function orderLinesForField(players) {
+  const lean = (p) => (Number(p.defending) + Number(p.physical)) - (Number(p.shooting) + Number(p.dribbling));
+  return [...players].sort((a, b) => lean(b) - lean(a) || String(a.name).localeCompare(String(b.name)));
+}
+
+// Linhas de tras para a frente: 7 = 2-3-2, 8 = 3-3-2, 9 = 3-3-3, 10 = 3-4-3, 11 = 4-4-3.
+function getFieldLines(teamSize) {
+  const known = { 7: [2, 3, 2], 8: [3, 3, 2], 9: [3, 3, 3], 10: [3, 4, 3], 11: [4, 4, 3] };
+  if (known[teamSize]) return known[teamSize];
+  const lineCount = Math.ceil(teamSize / 4);
+  return Array.from({ length: lineCount }, (_, i) => Math.floor(teamSize / lineCount) + (i < teamSize % lineCount ? 1 : 0));
+}
+
+function getLinesPosition(index, teamSize) {
+  const lines = getFieldLines(teamSize);
+  let line = 0;
+  let slot = index;
+  while (line < lines.length - 1 && slot >= lines[line]) {
+    slot -= lines[line];
+    line += 1;
+  }
+  const inLine = lines[line];
+  const x = lines.length === 1 ? 28 : 9 + (31 * line) / (lines.length - 1);
+  const y = 50 + (slot - (inLine - 1) / 2) * (inLine >= 4 ? 23 : 28);
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
 }
 
 function orderFiveForField(players) {
@@ -9927,9 +10082,15 @@ function getPosition(side, index, teamSize = 5) {
     { x: 42, y: 62, offsetXPx: -12 },
     { x: 35, y: 50, offsetXPx: -12 },
   ];
-  const left = teamSize > 5 ? leftSix : leftFive;
+  const left = teamSize > 6
+    ? Array.from({ length: teamSize }, (_, i) => getLinesPosition(i, teamSize))
+    : teamSize > 5 ? leftSix : leftFive;
   const right = left.map((p) => ({ x: 100 - p.x, y: p.y, offsetXPx: p.offsetXPx ? Math.abs(p.offsetXPx) : 0 }));
-  return (side === "a" ? left : right)[index] || { x: side === "a" ? 45 : 55, y: 50 };
+  const pos = (side === "a" ? left : right)[index] || { x: side === "a" ? 45 : 55, y: 50 };
+  // Imagem para o WhatsApp: cartas mais pequenas quando a equipa tem mais de 6.
+  if (teamSize > 8) return { ...pos, cardWidth: 128, cardHeight: 176 };
+  if (teamSize > 6) return { ...pos, cardWidth: 150, cardHeight: 206 };
+  return pos;
 }
 
 function renderRosterEditor(game) {
@@ -16561,9 +16722,16 @@ async function exportCurrentGameImage() {
   if (!game) return;
   await drawGameCanvas(game);
   const link = document.createElement("a");
-  link.download = `jogo-5v5-${formatDateForFile(game.date)}.png`;
+  link.download = `jogo-${getGameFormatLabel(game).toLowerCase()}-${formatDateForFile(game.date)}.png`;
   link.href = els.exportCanvas.toDataURL("image/png");
   link.click();
+}
+
+// "5V5", "9V8": jogadores de cada equipa (com suplentes antigos).
+function getGameFormatLabel(game) {
+  const sizeA = (game.teamA || []).length + getBenchA(game).length;
+  const sizeB = (game.teamB || []).length + getBenchB(game).length;
+  return `${sizeA || 5}V${sizeB || 5}`;
 }
 
 async function drawGameCanvas(game) {
@@ -16583,7 +16751,7 @@ async function drawGameCanvas(game) {
 
   ctx.fillStyle = "#eef4ff";
   ctx.font = `900 76px ${EXPORT_DISPLAY_FONT}`;
-  ctx.fillText("JOGO 5V5", 90, 112);
+  ctx.fillText(`JOGO ${getGameFormatLabel(game)}`, 90, 112);
   ctx.font = `500 32px ${EXPORT_BODY_FONT}`;
   ctx.fillStyle = "#8a9bbb";
   ctx.fillText(formatDate(game.date), 90, 158);
@@ -16679,6 +16847,8 @@ function getCanvasPos(pitch, pos) {
   return {
     x: pitch.x + pitch.w * (pos.x / 100) + (pos.offsetXPx || 0) * 2,
     y: pitch.y + pitch.h * (pos.y / 100),
+    cardWidth: pos.cardWidth,
+    cardHeight: pos.cardHeight,
   };
 }
 

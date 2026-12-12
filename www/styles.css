@@ -9324,3 +9324,14 @@ body.boot-refreshing::before {
 #signup-form input, .new-group-form input, #share-link { font-size: 16px; }
 #view-club #new-group-panel:not(:empty) { order: -1; }
 #share-link { min-height: 0; resize: none; line-height: 1.35; margin: 0; }
+
+/* Jogos grandes (2026-12-12): com mais de 6 por equipa as cartas encolhem para caberem no campo. */
+.event-field-hint { font-size: 12px; font-weight: 600; color: var(--muted); }
+.pitch-crowded .player-dot { width: clamp(54px, 7.6%, 80px); }
+.pitch-crowded .card-rating strong { font-size: 10px; }
+.pitch-crowded .card-name { font-size: 9px; border-radius: 6px; }
+.pitch-crowded .card-photo span { font-size: 14px; }
+.pitch-packed .player-dot { width: clamp(46px, 6.4%, 68px); }
+.pitch-packed .card-rating strong { font-size: 9px; }
+.pitch-packed .card-name { font-size: 8px; }
+.pitch-packed .card-photo span { font-size: 12px; }

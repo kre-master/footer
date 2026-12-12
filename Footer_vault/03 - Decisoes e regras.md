@@ -358,3 +358,9 @@ O browser integrado/Codex browser pode falhar com sandbox no Windows. Preferir t
 - Nome de jogo, email e palavra-passe criam a conta e o jogador pessoal. O nome de utilizador é automático e continua editável na conta. Não pedir características para começar.
 - A identidade pessoal acompanha a conta. A ficha com resultados, cartas e presenças pertence a cada clube. O dono pode desmarcar «Também vou jogar» para ficar apenas na gestão.
 - O convite do clube é reservado à partilha pelos administradores. O botão «Convidar amigos» aparece em Clube e nos primeiros passos. Colar nomes é opcional. Se houver fichas livres, o utilizador escolhe entre adicionar o jogador e pedir uma ficha antiga. Nunca atribuir o histórico apenas pelo nome. A confirmação pelo administrador mantém-se.
+
+## Jogadores por jogo · 2026-12-12
+
+- Cada convocatória define o máximo de jogadores, de 10 (5 contra 5) a 22 (11 contra 11). A nova convocatória repete o máximo da anterior. Em «Gerir convocatória» pode mudar-se, mas nunca abaixo de quem já disse Vou.
+- Com número ímpar as equipas ficam desiguais (9 contra 8). Para outra divisão (9 contra 7), o admin muda jogadores de equipa à mão.
+- Com mais de 6 por equipa o campo usa linhas (7 = 2-3-2, 8 = 3-3-2, 9 = 3-3-3, 10 = 3-4-3, 11 = 4-4-3) e as cartas encolhem. A imagem para o WhatsApp diz «JOGO 9V8».

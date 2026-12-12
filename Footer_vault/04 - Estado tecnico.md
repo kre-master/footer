@@ -618,3 +618,9 @@ Quando forem adicionadas novas tabelas ou politicas, rever `supabase/schema.sql`
 - O link ?registo=1 abre o formulário sem sessão. Com sessão e clubes abre a criação de outro clube. ?convite= continua a usar preview_group_invite e accept_group_invite. O convite de um membro existente abre o clube sem adicionar ficha. O clube de destino tem prioridade sobre o favorito durante a entrada.
 - profiles.id e display_name são a identidade do jogador fora dos clubes. enterClub usa create_own_player após confirmar adesão, se a pessoa joga, não tem ficha ligada nem pedido pendente e não há fichas livres. O servidor continua a validar pedidos e histórico. A criação do clube e a ficha são chamadas distintas. Se a segunda falhar, usar Eu para adicionar o jogador ao clube já criado.
 - Validados npm run check, node --test tests/*.test.mjs (20 ficheiros), 11 casos de entrada, npm run build:web, node --check www/app.js e git diff --check. Simulação local com dois registos por código, convite por link, reabertura e segundo clube. Serviço de contas simulado. Não foram enviados emails ou mensagens. Sem publicação nesta sessão.
+
+## Jogadores por jogo · versão local 1.31.0 · 2026-12-12
+
+- GAME_MIN_PLAYERS 10 e GAME_MAX_PLAYERS 22 em app.js; clampGameMaxPlayers substitui os limites fixos de 12. Sem migração: events.max_players não tem limite na base.
+- generateSuggestions: até 14 jogadores testa todas as divisões; acima disso searchTeamDivisions (24 recomeços ao acaso + trocas entre equipas). 22 jogadores levam cerca de 0,3 s no desktop.
+- Campo: getFieldLines/getLinesPosition para mais de 6 por equipa, classes pitch-crowded (>6) e pitch-packed (>8). Exportação usa cardWidth menor. Testes em tests/game-size.test.mjs. Cache 20261212-jogadores1.
